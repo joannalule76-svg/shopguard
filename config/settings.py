@@ -117,3 +117,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'login'
+
+# Printed at the top of invoices
+SHOP_NAME = "LMBK Spare Parts"
+SHOP_PHONE = "0701553989"  # optional: put the shop phone number here, e.g. "0700 000 000"

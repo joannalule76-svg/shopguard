@@ -1,0 +1,96 @@
+{% extends "inventory/base.html" %}
+
+{% block title %}Today's Sales{% endblock %}
+
+{% block content %}
+<style>
+  .card { background: white; padding: 20px; border-radius: 8px;
+          box-shadow: 0 1px 4px rgba(0,0,0,0.12); margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  td.num, th.num { text-align: right; }
+  .summary { display: flex; gap: 32px; flex-wrap: wrap; }
+  .summary div span { display: block; font-size: 13px; color: #6b7280; }
+  .summary div strong { font-size: 22px; }
+  .muted { color: #6b7280; font-size: 13px; }
+  .credit { color: #b45309; font-weight: bold; }
+  .items { margin: 0; padding-left: 18px; }
+  .btn-small { background: #2563eb; color: white; text-decoration: none;
+               padding: 4px 10px; border-radius: 4px; font-size: 13px; }
+</style>
+
+<h2>Today's sales <span class="muted">({{ today|date:"l, j F Y" }})</span></h2>
+
+<div class="card">
+  <h3>Sales</h3>
+  <table>
+    <tr>
+      <th>Time</th>
+      <th>Sale</th>
+      <th>Customer</th>
+      <th>Items</th>
+      <th class="num">Total</th>
+      <th class="num">Paid now</th>
+      <th class="num">On credit</th>
+      <th></th>
+    </tr>
+    {% for row in sale_rows %}
+      <tr>
+        <td>{{ row.sale.timestamp|time:"H:i" }}</td>
+        <td>#{{ row.sale.pk }}</td>
+        <td>{{ row.who }}</td>
+        <td>
+          <ul class="items">
+            {% for line in row.lines %}
+              <li>{{ line.item.name }} &times; {{ line.quantity }} @ {{ line.unit_price_charged }}</li>
+            {% endfor %}
+          </ul>
+        </td>
+        <td class="num">{{ row.sale.total_amount }}</td>
+        <td class="num">{{ row.paid_now }}</td>
+        <td class="num {% if row.sale.amount_on_credit %}credit{% endif %}">{{ row.sale.amount_on_credit }}</td>
+        <td>
+          {% if row.sale.amount_on_credit > 0 %}
+            <a class="btn-small" href="{% url 'invoice' row.sale.pk %}" target="_blank">Invoice</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="8">You have not recorded any sales today.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h3>Payments received today</h3>
+  <table>
+    <tr>
+      <th>Time</th>
+      <th>Customer</th>
+      <th class="num">Amount received</th>
+      <th class="num">Owes now</th>
+    </tr>
+    {% for row in payment_rows %}
+      <tr>
+        <td>{{ row.payment.timestamp|time:"H:i" }}</td>
+        <td>{{ row.who }}</td>
+        <td class="num">{{ row.payment.amount }}</td>
+        <td class="num">{{ row.owed_now }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">You have not received any payments today.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h3>Your totals for today</h3>
+  <div class="summary">
+    <div><span>Total sold</span><strong>{{ sales_value }}</strong></div>
+    <div><span>Cash from sales</span><strong>{{ cash_from_sales }}</strong></div>
+    <div><span>Repayments received</span><strong>{{ repayments }}</strong></div>
+    <div><span>Total cash in</span><strong>{{ total_cash_in }}</strong></div>
+    <div><span>Credit given</span><strong>{{ credit_given }}</strong></div>
+  </div>
+</div>
+{% endblock %}

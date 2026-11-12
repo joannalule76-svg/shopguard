@@ -10,4 +10,6 @@ urlpatterns = [
     path("sales/", views.sales_entry, name="sales_entry"),
     path("payments/new/", views.receive_payment, name="receive_payment"),
     path("customers/", views.customer_balances, name="customer_balances"),
+    path("today/", views.todays_sales, name="todays_sales"),
+    path("invoice/<int:sale_id>/", views.invoice, name="invoice"),
 ]

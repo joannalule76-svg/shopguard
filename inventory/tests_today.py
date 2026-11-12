@@ -1,0 +1,90 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import InventoryItem, Sale
+from .services import confirm_sale, record_payment
+from .tests import ShopTestCase
+
+
+class TodaysSalesTests(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        self.other = get_user_model().objects.create_user("other", password="pw12345!")
+        self.url = reverse("todays_sales")
+
+    def login(self, username="cashier"):
+        self.client.login(username=username, password="pw12345!")
+
+    def test_page_needs_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+
+    def test_shows_registered_customer_walk_in_name_and_blank_walk_in(self):
+        confirm_sale(self.user, self.basket(2), customer=self.customer, amount_paid=Decimal("500"))
+        confirm_sale(self.user, self.basket(1), customer_name="Walk-in Sam")
+        confirm_sale(self.user, self.basket(1))
+        self.login()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Mama Joan")
+        self.assertContains(response, "Walk-in Sam")
+        self.assertContains(response, "<td>Walk-in</td>", html=True)
+        self.assertEqual(len(response.context["sale_rows"]), 3)
+
+    def test_only_own_sales_are_shown(self):
+        confirm_sale(self.user, self.basket(1), customer_name="Mine")
+        confirm_sale(self.other, self.basket(1), customer_name="Not mine")
+        self.login()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Mine")
+        self.assertNotContains(response, "Not mine")
+        self.assertEqual(len(response.context["sale_rows"]), 1)
+
+    def test_yesterdays_sales_are_not_shown(self):
+        sale = confirm_sale(self.user, self.basket(1), customer_name="Old sale")
+        Sale.objects.filter(pk=sale.pk).update(timestamp=timezone.now() - timedelta(days=1))
+        self.login()
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "Old sale")
+        self.assertEqual(len(response.context["sale_rows"]), 0)
+
+    def test_payments_show_the_customer_name_and_only_own(self):
+        confirm_sale(self.user, self.basket(5), customer=self.customer, amount_paid=Decimal("0"))
+        record_payment(self.user, self.customer, Decimal("1000"))
+        record_payment(self.other, self.customer, Decimal("500"))
+        self.login()
+        response = self.client.get(self.url)
+        rows = response.context["payment_rows"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["who"], "Mama Joan")
+        self.assertEqual(rows[0]["payment"].amount, Decimal("1000"))
+        self.assertEqual(rows[0]["owed_now"], Decimal("3500"))
+
+    def test_totals(self):
+        confirm_sale(self.user, self.basket(5), customer=self.customer, amount_paid=Decimal("2000"))
+        confirm_sale(self.user, self.basket(1))
+        record_payment(self.user, self.customer, Decimal("1000"))
+        self.login()
+        context = self.client.get(self.url).context
+        self.assertEqual(context["sales_value"], Decimal("6000"))
+        self.assertEqual(context["cash_from_sales"], Decimal("3000"))
+        self.assertEqual(context["credit_given"], Decimal("3000"))
+        self.assertEqual(context["repayments"], Decimal("1000"))
+        self.assertEqual(context["total_cash_in"], Decimal("4000"))
+
+    def test_cost_and_minimum_price_are_never_shown(self):
+        secret = InventoryItem.objects.create(
+            sku="SKU9", name="Secret item", cost_price="777", selling_price="1000",
+            min_price="888", stock_quantity=10,
+        )
+        basket = [{"item_id": secret.pk, "quantity": 1, "price": "1000"}]
+        confirm_sale(self.user, basket)
+        self.login()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Secret item")
+        self.assertNotContains(response, "777")
+        self.assertNotContains(response, "888")

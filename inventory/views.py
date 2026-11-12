@@ -1,11 +1,14 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
+from django.http import Http404
+from django.shortcuts import get_object_or_404, render, redirect
+from django.utils import timezone
 
 from .forms import AddToBasketForm, ConfirmSaleForm, PaymentForm
-from .models import Customer, InventoryItem
+from .models import Customer, InventoryItem, Payment, Sale
 from .services import SaleError, confirm_sale, credit_status, record_payment
 
 
@@ -150,4 +153,92 @@ def customer_balances(request):
         "rows": rows,
         "total_owed": sum((r["owed"] for r in rows), Decimal("0.00")),
         "total_overdue": sum((r["overdue"] for r in rows), Decimal("0.00")),
+    })
+
+
+@login_required
+def todays_sales(request):
+    """What the logged-in shopkeeper sold and collected today (their own records only)."""
+    today = timezone.localdate()
+
+    sales = (
+        Sale.objects.filter(cashier=request.user, timestamp__date=today)
+        .select_related("customer")
+        .prefetch_related("lines__item")
+        .order_by("-timestamp")
+    )
+    payments = (
+        Payment.objects.filter(received_by=request.user, timestamp__date=today)
+        .select_related("customer")
+        .order_by("-timestamp")
+    )
+
+    sale_rows = []
+    sales_value = Decimal("0.00")
+    cash_from_sales = Decimal("0.00")
+    credit_given = Decimal("0.00")
+    for sale in sales:
+        paid_now = sale.total_amount - sale.amount_on_credit
+        sales_value += sale.total_amount
+        cash_from_sales += paid_now
+        credit_given += sale.amount_on_credit
+        # A registered customer's name, else the walk-in name, else just "Walk-in"
+        if sale.customer:
+            who = sale.customer.name
+        else:
+            who = sale.customer_name or "Walk-in"
+        sale_rows.append({
+            "sale": sale,
+            "who": who,
+            "paid_now": paid_now,
+            "lines": list(sale.lines.all()),
+        })
+
+    payment_rows = []
+    repayments = Decimal("0.00")
+    for payment in payments:
+        repayments += payment.amount
+        owed_now, _ = credit_status(payment.customer)
+        payment_rows.append({
+            "payment": payment,
+            "who": payment.customer.name,
+            "owed_now": owed_now,
+        })
+
+    return render(request, "inventory/todays_sales.html", {
+        "today": today,
+        "sale_rows": sale_rows,
+        "payment_rows": payment_rows,
+        "sales_value": sales_value,
+        "cash_from_sales": cash_from_sales,
+        "credit_given": credit_given,
+        "repayments": repayments,
+        "total_cash_in": cash_from_sales + repayments,
+    })
+
+
+@login_required
+def invoice(request, sale_id):
+    """A printable invoice for a credit sale. Read-only."""
+    sale = get_object_or_404(Sale.objects.select_related("customer", "cashier"), pk=sale_id)
+
+    # The owner may open any invoice. A shopkeeper may open only their own sales from today.
+    if not request.user.is_superuser:
+        if sale.cashier_id != request.user.pk or timezone.localtime(sale.timestamp).date() != timezone.localdate():
+            raise Http404("No invoice found.")
+
+    # An invoice is only for credit sales
+    if sale.amount_on_credit <= 0 or sale.customer is None:
+        raise Http404("This sale has no credit, so it has no invoice.")
+
+    owed_now, _ = credit_status(sale.customer)
+    return render(request, "inventory/invoice.html", {
+        "sale": sale,
+        "customer": sale.customer,
+        "lines": list(sale.lines.select_related("item")),
+        "paid_now": sale.total_amount - sale.amount_on_credit,
+        "owed_now": owed_now,
+        "served_by": sale.cashier.get_full_name() or sale.cashier.get_username(),
+        "shop_name": settings.SHOP_NAME,
+        "shop_phone": settings.SHOP_PHONE,
     })
