@@ -1,4 +1,7 @@
 from django.contrib import admin
+from django.db.models import Sum
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 
 from .models import (
     CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine, SaleReversal,
@@ -48,7 +51,80 @@ class DailyBalanceAdmin(admin.ModelAdmin):
     list_display = ("date", "total_cash", "credit_given", "repayments_received",
                     "total_items_sold", "transaction_count")
     readonly_fields = ("date", "total_cash", "credit_given", "repayments_received",
-                       "total_items_sold", "transaction_count", "updated_at")
+                       "total_items_sold", "transaction_count", "updated_at",
+                       "items_sold_summary", "every_sale_line")
+    fields = ("date", "total_cash", "credit_given", "repayments_received",
+              "total_items_sold", "transaction_count", "updated_at",
+              "items_sold_summary", "every_sale_line")
+
+    @admin.display(description="Items sold, grouped")
+    def items_sold_summary(self, obj):
+        """One row per item: how much of it was sold on this day (reversed sales left out)."""
+        rows = list(
+            SaleLine.objects.filter(sale__timestamp__date=obj.date, reversals__isnull=True)
+            .values("item__sku", "item__name")
+            .annotate(qty=Sum("quantity"), value=Sum("line_total"))
+            .order_by("item__name")
+        )
+        if not rows:
+            return "Nothing was sold on this day."
+        total_qty = sum(r["qty"] for r in rows)
+        total_value = sum(r["value"] for r in rows)
+        body = format_html_join(
+            "",
+            '<tr><td>{}</td><td>{}</td><td style="text-align:right">{}</td>'
+            '<td style="text-align:right">{}</td></tr>',
+            ((r["item__sku"], r["item__name"], r["qty"], f"{r['value']:.2f}") for r in rows),
+        )
+        return format_html(
+            '<table><tr><th>Item ID</th><th>Item</th><th>Qty sold</th><th>Value</th></tr>'
+            '{}<tr><td></td><td><strong>Total</strong></td>'
+            '<td style="text-align:right"><strong>{}</strong></td>'
+            '<td style="text-align:right"><strong>{}</strong></td></tr></table>',
+            body, total_qty, f"{total_value:.2f}",
+        )
+
+    @admin.display(description="Every sale, line by line")
+    def every_sale_line(self, obj):
+        """Each item line of each sale on this day, oldest first. Reversed lines are flagged."""
+        lines = (
+            SaleLine.objects.filter(sale__timestamp__date=obj.date)
+            .select_related("sale", "sale__cashier", "sale__customer", "item")
+            .prefetch_related("reversals")
+            .order_by("sale__timestamp", "sale_id", "pk")
+        )
+        rows = []
+        for line in lines:
+            sale = line.sale
+            if sale.customer:
+                who = sale.customer.name
+            else:
+                who = sale.customer_name or "Walk-in"
+            rows.append((
+                timezone.localtime(sale.timestamp).strftime("%H:%M"),
+                f"#{sale.pk}",
+                sale.cashier.get_username(),
+                who,
+                line.item.name,
+                line.quantity,
+                line.unit_price_charged,
+                line.line_total,
+                "REVERSED" if len(line.reversals.all()) else "",
+            ))
+        if not rows:
+            return "No sales on this day."
+        body = format_html_join(
+            "",
+            '<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>'
+            '<td style="text-align:right">{}</td><td style="text-align:right">{}</td>'
+            '<td style="text-align:right">{}</td><td>{}</td></tr>',
+            rows,
+        )
+        return format_html(
+            '<table><tr><th>Time</th><th>Sale</th><th>Shopkeeper</th><th>Customer</th>'
+            '<th>Item</th><th>Qty</th><th>Price</th><th>Total</th><th></th></tr>{}</table>',
+            body,
+        )
 
     def has_add_permission(self, request):
         return False
