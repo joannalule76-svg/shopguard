@@ -1,4 +1,9 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 #This tells u all about the inventory item and its attributes
 class InventoryItem(models.Model):
     sku = models.CharField("Item ID", max_length=20, unique=True)
@@ -95,3 +100,27 @@ class Payment(models.Model):
 
     def __str__(self):  
         return f"Payment #{self.pk} - {self.customer} - {self.amount}"  
+
+
+# Permission from the owner for one customer to go past the normal credit rules for a week
+class CreditApproval(models.Model):
+    APPROVAL_DAYS = 7
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="credit_approvals")
+    extra_amount = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Extra credit allowed on top of the customer's normal limit.",
+    )
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(editable=False)
+
+    def save(self, *args, **kwargs):
+        # A new approval always lasts a week from now
+        if self.expires_at is None:
+            self.expires_at = timezone.now() + timedelta(days=self.APPROVAL_DAYS)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Approval #{self.pk} - {self.customer} - extra {self.extra_amount}"

@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (
-    Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine, SaleReversal,
+    CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine, SaleReversal,
 )
 
 
@@ -78,6 +78,32 @@ class PaymentAdmin(admin.ModelAdmin):
     readonly_fields = ("customer", "amount", "received_by", "timestamp")
 
     def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(CreditApproval)
+class CreditApprovalAdmin(admin.ModelAdmin):
+    list_display = ("id", "customer", "extra_amount", "created_by", "created_at", "expires_at")
+    list_filter = ("created_by", "created_at")
+    search_fields = ("customer__name",)
+    readonly_fields = ("created_by", "created_at", "expires_at")
+
+    def get_fields(self, request, obj=None):
+        # New approval: the owner fills in only the customer and the extra amount
+        if obj is None:
+            return ("customer", "extra_amount")
+        return ("customer", "extra_amount", "created_by", "created_at", "expires_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+    # Once made, an approval can be looked at but never changed or removed
+    def has_change_permission(self, request, obj=None):
         return False
 
     def has_delete_permission(self, request, obj=None):

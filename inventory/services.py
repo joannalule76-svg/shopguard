@@ -2,10 +2,10 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import F, Max, Sum
 from django.utils import timezone
 
-from .models import Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine
+from .models import CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine
 
 
 class SaleError(Exception):
@@ -39,6 +39,16 @@ def credit_status(customer):
         if outstanding > 0 and sale.due_date and sale.due_date < today:
             overdue += outstanding
     return balance, overdue
+
+
+def active_credit_extra(customer):
+    """The extra credit the owner has approved for this customer right now, or None.
+
+    An approval lasts a week. If there is more than one active, the biggest one counts.
+    """
+    return CreditApproval.objects.filter(
+        customer=customer, expires_at__gt=timezone.now()
+    ).aggregate(m=Max("extra_amount"))["m"]
 
 
 @transaction.atomic
@@ -97,9 +107,26 @@ def confirm_sale(user, basket, customer=None, amount_paid=None, customer_name=""
     if on_credit > 0:
         if customer is None:
             raise SaleError("Credit can only be given to a registered customer. Nothing was saved.")
-        if not customer.is_active or customer.credit_limit <= 0:
+        if not customer.is_active:
             raise SaleError(f"{customer.name} is not allowed credit. Nothing was saved.")
-        if customer_balance(customer) + on_credit > customer.credit_limit:
+
+        extra = active_credit_extra(customer)  # None when the owner has not approved anything
+        if extra is None:
+            # Normal rules: needs a credit limit, and must not be overdue
+            if customer.credit_limit <= 0:
+                raise SaleError(f"{customer.name} is not allowed credit. Nothing was saved.")
+            _, overdue = credit_status(customer)
+            if overdue > 0:
+                raise SaleError(
+                    f"{customer.name} has an overdue balance and cannot take more credit. "
+                    "Receive a payment first, or ask the owner to approve. Nothing was saved."
+                )
+            ceiling = customer.credit_limit
+        else:
+            # The owner has approved extra credit: the limit goes up and overdue no longer blocks
+            ceiling = customer.credit_limit + extra
+
+        if customer_balance(customer) + on_credit > ceiling:
             raise SaleError(f"This sale would take {customer.name} over their credit limit. Nothing was saved.")
         due_date = timezone.localdate() + timedelta(days=customer.credit_days)
 
