@@ -242,3 +242,33 @@ def invoice(request, sale_id):
         "shop_name": settings.SHOP_NAME,
         "shop_phone": settings.SHOP_PHONE,
     })
+
+
+@login_required
+def receipt(request, sale_id):
+    """A printable receipt for a sale paid in full. Read-only."""
+    sale = get_object_or_404(Sale.objects.select_related("customer", "cashier"), pk=sale_id)
+
+    # The owner may open any receipt. A shopkeeper may open only their own sales from today.
+    if not request.user.is_superuser:
+        if sale.cashier_id != request.user.pk or timezone.localtime(sale.timestamp).date() != timezone.localdate():
+            raise Http404("No receipt found.")
+
+    # A receipt is only for sales paid in full. Credit sales have an invoice instead.
+    if sale.amount_on_credit > 0:
+        raise Http404("This sale has credit, so it has an invoice, not a receipt.")
+
+    # A registered customer's name, else the walk-in name, else just "Walk-in"
+    if sale.customer:
+        who = sale.customer.name
+    else:
+        who = sale.customer_name or "Walk-in"
+
+    return render(request, "inventory/receipt.html", {
+        "sale": sale,
+        "who": who,
+        "lines": list(sale.lines.select_related("item")),
+        "served_by": sale.cashier.get_full_name() or sale.cashier.get_username(),
+        "shop_name": settings.SHOP_NAME,
+        "shop_phone": settings.SHOP_PHONE,
+    })

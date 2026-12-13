@@ -88,3 +88,77 @@ class TodaysSalesTests(ShopTestCase):
         self.assertContains(response, "Secret item")
         self.assertNotContains(response, "777")
         self.assertNotContains(response, "888")
+
+
+class ReceiptTests(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        self.other = get_user_model().objects.create_user("other", password="pw12345!")
+        self.owner = get_user_model().objects.create_superuser("owner", password="pw12345!")
+
+    def login(self, username="cashier"):
+        self.client.login(username=username, password="pw12345!")
+
+    def url(self, sale):
+        return reverse("receipt", args=[sale.pk])
+
+    def test_receipt_needs_login(self):
+        sale = confirm_sale(self.user, self.basket(1), customer_name="Walk-in Sam")
+        response = self.client.get(self.url(sale))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+
+    def test_own_paid_in_full_sale_opens(self):
+        sale = confirm_sale(self.user, self.basket(2), customer_name="Walk-in Sam")
+        self.login()
+        response = self.client.get(self.url(sale))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "RECEIPT")
+        self.assertContains(response, "Walk-in Sam")
+        self.assertContains(response, "Soap")
+
+    def test_credit_sale_has_no_receipt(self):
+        sale = confirm_sale(self.user, self.basket(5), customer=self.customer, amount_paid=Decimal("2000"))
+        self.login()
+        self.assertEqual(self.client.get(self.url(sale)).status_code, 404)
+
+    def test_shopkeeper_cannot_open_someone_elses_receipt(self):
+        sale = confirm_sale(self.other, self.basket(1))
+        self.login()
+        self.assertEqual(self.client.get(self.url(sale)).status_code, 404)
+
+    def test_shopkeeper_cannot_open_yesterdays_receipt(self):
+        sale = confirm_sale(self.user, self.basket(1))
+        Sale.objects.filter(pk=sale.pk).update(timestamp=timezone.now() - timedelta(days=1))
+        self.login()
+        self.assertEqual(self.client.get(self.url(sale)).status_code, 404)
+
+    def test_owner_can_open_any_receipt(self):
+        sale = confirm_sale(self.other, self.basket(1))
+        Sale.objects.filter(pk=sale.pk).update(timestamp=timezone.now() - timedelta(days=3))
+        self.login("owner")
+        self.assertEqual(self.client.get(self.url(sale)).status_code, 200)
+
+    def test_receipt_never_shows_cost_or_minimum_price(self):
+        secret = InventoryItem.objects.create(
+            sku="SKU9", name="Secret item", cost_price="777", selling_price="1000",
+            min_price="888", stock_quantity=10,
+        )
+        sale = confirm_sale(self.user, [{"item_id": secret.pk, "quantity": 1, "price": "1000"}])
+        self.login()
+        response = self.client.get(self.url(sale))
+        self.assertContains(response, "Secret item")
+        self.assertNotContains(response, "777")
+        self.assertNotContains(response, "888")
+
+    def test_todays_sales_buttons(self):
+        paid = confirm_sale(self.user, self.basket(1), customer_name="Cash Sam")
+        credit = confirm_sale(self.user, self.basket(5), customer=self.customer, amount_paid=Decimal("2000"))
+        self.login()
+        response = self.client.get(reverse("todays_sales"))
+        self.assertContains(response, reverse("receipt", args=[paid.pk]))
+        self.assertContains(response, reverse("invoice", args=[credit.pk]))
+        self.assertNotContains(response, reverse("receipt", args=[credit.pk]))
+        self.assertNotContains(response, reverse("invoice", args=[paid.pk]))
+
+        

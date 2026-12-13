@@ -52,6 +52,8 @@
         <td>
           {% if row.sale.amount_on_credit > 0 %}
             <a class="btn-small" href="{% url 'invoice' row.sale.pk %}" target="_blank">Invoice</a>
+          {% else %}
+            <a class="btn-small" href="{% url 'receipt' row.sale.pk %}" target="_blank">Receipt</a>
           {% endif %}
         </td>
       </tr>
