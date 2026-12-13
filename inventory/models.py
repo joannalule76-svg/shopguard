@@ -7,7 +7,7 @@ from django.utils import timezone
 #This tells u all about the inventory item and its attributes
 class InventoryItem(models.Model):
     sku = models.CharField("Item ID", max_length=20, unique=True)
-    name = models.CharField(max_length=20)
+    name = models.CharField(max_length=100)
 
     cost_price = models.DecimalField(max_digits=10, decimal_places=2)
     selling_price = models.DecimalField(max_digits=10, decimal_places=2)
