@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import InventoryItem, Sale
+from .models import InventoryItem, Payment, Sale
 from .services import confirm_sale, record_payment
 from .tests import ShopTestCase
 
@@ -161,4 +161,67 @@ class ReceiptTests(ShopTestCase):
         self.assertNotContains(response, reverse("receipt", args=[credit.pk]))
         self.assertNotContains(response, reverse("invoice", args=[paid.pk]))
 
-        
+
+class PaymentReceiptTests(ShopTestCase):
+    def setUp(self):
+        super().setUp()
+        self.other = get_user_model().objects.create_user("other", password="pw12345!")
+        self.owner = get_user_model().objects.create_superuser("owner", password="pw12345!")
+        confirm_sale(self.user, self.basket(5), customer=self.customer, amount_paid=Decimal("0"))  # owes 5000
+        self.payment = record_payment(self.user, self.customer, Decimal("1500"))
+
+    def login(self, username="cashier"):
+        self.client.login(username=username, password="pw12345!")
+
+    def url(self):
+        return reverse("payment_receipt", args=[self.payment.pk])
+
+    def test_needs_login(self):
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+
+    def test_own_payment_opens_and_shows_amount_and_balance(self):
+        self.login()
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "PAYMENT RECEIPT")
+        self.assertContains(response, "Mama Joan")
+        self.assertContains(response, "1500")
+        self.assertEqual(response.context["owed_now"], Decimal("3500"))
+
+    def test_shopkeeper_cannot_open_someone_elses_payment(self):
+        self.login("other")
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+
+    def test_shopkeeper_cannot_open_yesterdays_payment(self):
+        Payment.objects.filter(pk=self.payment.pk).update(timestamp=timezone.now() - timedelta(days=1))
+        self.login()
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+
+    def test_owner_can_open_any_payment_receipt(self):
+        Payment.objects.filter(pk=self.payment.pk).update(timestamp=timezone.now() - timedelta(days=5))
+        self.login("owner")
+        self.assertEqual(self.client.get(self.url()).status_code, 200)
+
+    def test_missing_payment_is_not_found(self):
+        self.login()
+        self.assertEqual(self.client.get(reverse("payment_receipt", args=[99999])).status_code, 404)
+
+    def test_never_shows_cost_or_minimum_price(self):
+        secret = InventoryItem.objects.create(
+            sku="SKU9", name="Secret item", cost_price="777", selling_price="1000",
+            min_price="888", stock_quantity=10,
+        )
+        basket = [{"item_id": secret.pk, "quantity": 2, "price": "1000"}]
+        confirm_sale(self.user, basket, customer=self.customer, amount_paid=Decimal("0"))
+        self.login()
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "777")
+        self.assertNotContains(response, "888")
+
+    def test_todays_sales_has_a_button_for_each_payment(self):
+        self.login()
+        response = self.client.get(reverse("todays_sales"))
+        self.assertContains(response, self.url())
