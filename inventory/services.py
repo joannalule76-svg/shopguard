@@ -5,7 +5,9 @@ from django.db import transaction
 from django.db.models import F, Max, Sum
 from django.utils import timezone
 
-from .models import CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine
+from .models import (
+    CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine, StockMovement,
+)
 
 
 class SaleError(Exception):
@@ -198,3 +200,56 @@ def confirm_sale(user, basket, customer=None, amount_paid=None, customer_name=""
     )
 
     return sale
+
+
+def check_stock_movement(item, kind, quantity, note, new_cost_price):
+    """Raises SaleError if this stock movement is not allowed. Nothing is changed here."""
+    if item is None:
+        raise SaleError("Choose an item. Nothing was saved.")
+    if kind not in (StockMovement.RECEIVED, StockMovement.CORRECTION):
+        raise SaleError("Choose whether stock was received or corrected. Nothing was saved.")
+    if quantity is None or quantity <= 0:
+        raise SaleError("The quantity must be more than zero. Nothing was saved.")
+    if new_cost_price is not None and new_cost_price <= 0:
+        raise SaleError("The cost price must be more than zero. Nothing was saved.")
+    if kind == StockMovement.CORRECTION:
+        if not (note or "").strip():
+            raise SaleError("A correction needs a reason. Nothing was saved.")
+        if new_cost_price is not None:
+            raise SaleError("A cost price can only be set when stock is received. Nothing was saved.")
+        if quantity > item.stock_quantity:
+            raise SaleError(f"Cannot take off more than is in stock for {item.name}. Nothing was saved.")
+
+
+@transaction.atomic
+def apply_stock_movement(user, movement):
+    """Applies a new, unsaved StockMovement to the item's stock and saves the record.
+
+    The stock change and the permanent record are saved together, or not at all.
+    """
+    # Read the item fresh from the database
+    item = InventoryItem.objects.filter(pk=movement.item_id).first()
+    note = (movement.note or "").strip()
+    check_stock_movement(item, movement.kind, movement.quantity, note, movement.new_cost_price)
+
+    if movement.kind == StockMovement.RECEIVED:
+        InventoryItem.objects.filter(pk=item.pk).update(
+            stock_quantity=F("stock_quantity") + movement.quantity,
+            updated_at=timezone.now(),
+        )
+        if movement.new_cost_price is not None:
+            InventoryItem.objects.filter(pk=item.pk).update(cost_price=movement.new_cost_price)
+    else:
+        # Take the stock off, only if enough is left
+        taken = InventoryItem.objects.filter(
+            pk=item.pk, stock_quantity__gte=movement.quantity
+        ).update(stock_quantity=F("stock_quantity") - movement.quantity, updated_at=timezone.now())
+        if taken == 0:
+            raise SaleError(f"Cannot take off more than is in stock for {item.name}. Nothing was saved.")
+
+    item.refresh_from_db()
+    movement.note = note
+    movement.stock_after = item.stock_quantity
+    movement.created_by = user
+    movement.save()
+    return movement

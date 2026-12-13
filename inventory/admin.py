@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from django.db.models import Sum
 from django.utils import timezone
@@ -5,12 +6,22 @@ from django.utils.html import format_html, format_html_join
 
 from .models import (
     CreditApproval, Customer, DailyBalance, InventoryItem, Payment, Sale, SaleLine, SaleReversal,
+    StockMovement,
 )
+from .services import SaleError, apply_stock_movement, check_stock_movement
 
 
 @admin.register(InventoryItem)
 class InventoryItemAdmin(admin.ModelAdmin):
     list_display = ("sku", "name", "selling_price", "stock_quantity", "is_active")
+    search_fields = ("sku", "name")
+
+    def get_readonly_fields(self, request, obj=None):
+        # Stock on an existing item changes only through sales and Stock movements.
+        # A brand-new item can be given its starting stock once.
+        if obj is not None:
+            return ("stock_quantity",)
+        return ()
 
 
 @admin.register(Customer)
@@ -179,6 +190,53 @@ class CreditApprovalAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
     # Once made, an approval can be looked at but never changed or removed
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class StockMovementForm(forms.ModelForm):
+    class Meta:
+        model = StockMovement
+        fields = ("item", "kind", "quantity", "new_cost_price", "note")
+
+    def clean(self):
+        cleaned = super().clean()
+        # Only run the stock rules once the basic fields are valid
+        if not self.errors:
+            try:
+                check_stock_movement(
+                    cleaned.get("item"), cleaned.get("kind"), cleaned.get("quantity"),
+                    cleaned.get("note"), cleaned.get("new_cost_price"),
+                )
+            except SaleError as error:
+                raise forms.ValidationError(str(error))
+        return cleaned
+
+
+@admin.register(StockMovement)
+class StockMovementAdmin(admin.ModelAdmin):
+    form = StockMovementForm
+    list_display = ("id", "created_at", "item", "kind", "quantity", "stock_after", "new_cost_price", "created_by")
+    list_filter = ("kind", "created_by", "created_at")
+    search_fields = ("item__name", "item__sku", "note")
+    readonly_fields = ("stock_after", "created_by", "created_at")
+
+    def get_fields(self, request, obj=None):
+        # New record: the owner fills in only these boxes
+        if obj is None:
+            return ("item", "kind", "quantity", "new_cost_price", "note")
+        return ("item", "kind", "quantity", "new_cost_price", "note",
+                "stock_after", "created_by", "created_at")
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            # Changes the stock and saves this record together
+            apply_stock_movement(request.user, obj)
+
+    # Once made, a stock record can be looked at but never changed or removed
     def has_change_permission(self, request, obj=None):
         return False
 

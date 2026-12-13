@@ -124,3 +124,36 @@ class CreditApproval(models.Model):
 
     def __str__(self):
         return f"Approval #{self.pk} - {self.customer} - extra {self.extra_amount}"
+
+
+# A record of stock coming in (received) or being taken off after a count (correction)
+class StockMovement(models.Model):
+    RECEIVED = "received"
+    CORRECTION = "correction"
+    KIND_CHOICES = [
+        (RECEIVED, "Stock received (adds to stock)"),
+        (CORRECTION, "Correction (removes from stock)"),
+    ]
+
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="stock_movements")
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES, default=RECEIVED)
+    quantity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text="How many units came in, or how many are being taken off.",
+    )
+    new_cost_price = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Optional. Only when stock is received at a new cost price.",
+    )
+    note = models.CharField(
+        "Note / reason", max_length=200, blank=True, default="",
+        help_text="Supplier or delivery details. A correction must have a reason.",
+    )
+    stock_after = models.PositiveIntegerField(editable=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        sign = "+" if self.kind == self.RECEIVED else "-"
+        return f"{self.item} {sign}{self.quantity}"
