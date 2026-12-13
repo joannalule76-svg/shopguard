@@ -272,3 +272,24 @@ def receipt(request, sale_id):
         "shop_name": settings.SHOP_NAME,
         "shop_phone": settings.SHOP_PHONE,
     })
+
+
+@login_required
+def payment_receipt(request, payment_id):
+    """A printable receipt for money received from a customer. Read-only."""
+    payment = get_object_or_404(Payment.objects.select_related("customer", "received_by"), pk=payment_id)
+
+    # The owner may open any payment receipt. A shopkeeper may open only payments they received today.
+    if not request.user.is_superuser:
+        if payment.received_by_id != request.user.pk or timezone.localtime(payment.timestamp).date() != timezone.localdate():
+            raise Http404("No receipt found.")
+
+    owed_now, _ = credit_status(payment.customer)
+    return render(request, "inventory/payment_receipt.html", {
+        "payment": payment,
+        "customer": payment.customer,
+        "owed_now": owed_now,
+        "received_by": payment.received_by.get_full_name() or payment.received_by.get_username(),
+        "shop_name": settings.SHOP_NAME,
+        "shop_phone": settings.SHOP_PHONE,
+    })

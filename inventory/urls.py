@@ -13,4 +13,5 @@ urlpatterns = [
     path("today/", views.todays_sales, name="todays_sales"),
     path("invoice/<int:sale_id>/", views.invoice, name="invoice"),
     path("receipt/<int:sale_id>/", views.receipt, name="receipt"),
+    path("payment-receipt/<int:payment_id>/", views.payment_receipt, name="payment_receipt"),
 ]
