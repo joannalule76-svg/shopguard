@@ -180,4 +180,4 @@ class StockMovementAdminTests(ShopTestCase):
             "min_price": "150", "stock_quantity": "40", "is_active": "on",
         })
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(InventoryItem.objects.get(sku="NEW1").stock_quantity, 40)s
+        self.assertEqual(InventoryItem.objects.get(sku="NEW1").stock_quantity, 40)
