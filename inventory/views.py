@@ -1,20 +1,29 @@
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
-from django.shortcuts import get_object_or_404, render, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views.decorators.http import require_POST
 
 from .forms import AddToBasketForm, ConfirmSaleForm, PaymentForm
 from .models import Customer, InventoryItem, Payment, Sale
-from .services import SaleError, confirm_sale, credit_status, record_payment
+from .services import (
+    SaleError,
+    confirm_sale,
+    credit_status,
+    record_payment,
+    request_sale_reversal,
+)
 
 
 @login_required
 def home(request):
-    # Admin (owner) goes to the admin panel, Staff goes to the sales screen
+    # Admin (owner) goes to the admin panel; staff goes to the sales screen.
     if request.user.is_superuser:
         return redirect("admin:index")
     return redirect("sales_entry")
@@ -57,7 +66,7 @@ def sales_entry(request):
                 quantity = form.cleaned_data["quantity"]
                 price = form.cleaned_data["price"]
 
-                # Same item added twice: check the combined quantity too
+                # Same item added twice: check the combined quantity too.
                 already = sum(e["quantity"] for e in basket if e["item_id"] == item.pk)
                 if already + quantity > item.stock_quantity:
                     messages.error(request, f"Not enough stock of {item.name} for that quantity.")
@@ -69,7 +78,6 @@ def sales_entry(request):
                     })
                     request.session["basket"] = basket
                 return redirect("sales_entry")
-            # If the form has errors, fall through and show the page with the messages
 
         elif action == "remove":
             try:
@@ -115,7 +123,7 @@ def sales_entry(request):
 
 @login_required
 def receive_payment(request):
-    # The balances page links here with ?customer=<id> to pre-select who is paying
+    # The balances page links here with ?customer=<id> to pre-select who is paying.
     form = PaymentForm(initial={"customer": request.GET.get("customer")})
     if request.method == "POST":
         form = PaymentForm(request.POST)
@@ -147,18 +155,19 @@ def customer_balances(request):
                 "overdue": overdue,
                 "available": max(customer.credit_limit - owed, 0),
             })
-    # Overdue first, then the biggest debts
-    rows.sort(key=lambda r: (r["overdue"], r["owed"]), reverse=True)
+
+    # Overdue first, then the biggest debts.
+    rows.sort(key=lambda row: (row["overdue"], row["owed"]), reverse=True)
     return render(request, "inventory/customer_balances.html", {
         "rows": rows,
-        "total_owed": sum((r["owed"] for r in rows), Decimal("0.00")),
-        "total_overdue": sum((r["overdue"] for r in rows), Decimal("0.00")),
+        "total_owed": sum((row["owed"] for row in rows), Decimal("0.00")),
+        "total_overdue": sum((row["overdue"] for row in rows), Decimal("0.00")),
     })
 
 
 @login_required
 def todays_sales(request):
-    """What the logged-in shopkeeper sold and collected today (their own records only)."""
+    """What the logged-in shopkeeper sold and collected today."""
     today = timezone.localdate()
 
     sales = (
@@ -182,11 +191,12 @@ def todays_sales(request):
         sales_value += sale.total_amount
         cash_from_sales += paid_now
         credit_given += sale.amount_on_credit
-        # A registered customer's name, else the walk-in name, else just "Walk-in"
+
         if sale.customer:
             who = sale.customer.name
         else:
             who = sale.customer_name or "Walk-in"
+
         sale_rows.append({
             "sale": sale,
             "who": who,
@@ -218,16 +228,106 @@ def todays_sales(request):
 
 
 @login_required
+def my_sales(request):
+    """Show all sales made by the logged-in shopkeeper, with optional date filters."""
+    start_text = request.GET.get("start", "").strip()
+    end_text = request.GET.get("end", "").strip()
+    start_date = parse_date(start_text) if start_text else None
+    end_date = parse_date(end_text) if end_text else None
+
+    if start_text and start_date is None:
+        messages.error(request, "The start date is invalid.")
+    if end_text and end_date is None:
+        messages.error(request, "The end date is invalid.")
+
+    if start_date and end_date and start_date > end_date:
+        messages.error(request, "The start date must be on or before the end date.")
+        start_date = None
+        end_date = None
+
+    sales = (
+        Sale.objects.filter(cashier=request.user)
+        .select_related("customer")
+        .prefetch_related("lines__item", "lines__reversals")
+        .order_by("-timestamp", "-pk")
+    )
+    if start_date:
+        sales = sales.filter(timestamp__date__gte=start_date)
+    if end_date:
+        sales = sales.filter(timestamp__date__lte=end_date)
+
+    sale_rows = []
+    for sale in sales:
+        if sale.customer:
+            who = sale.customer.name
+        else:
+            who = sale.customer_name or "Walk-in"
+
+        line_rows = []
+        for line in sale.lines.all():
+            reversals = list(line.reversals.all())
+            live_reversal = next(
+                (
+                    reversal for reversal in reversals
+                    if reversal.status in (reversal.PENDING, reversal.ACCEPTED)
+                ),
+                None,
+            )
+            line_rows.append({
+                "line": line,
+                "live_reversal": live_reversal,
+                "previous_reversals": reversals,
+            })
+
+        sale_rows.append({
+            "sale": sale,
+            "who": who,
+            "line_rows": line_rows,
+        })
+
+    return render(request, "inventory/my_sales.html", {
+        "sale_rows": sale_rows,
+        "start_date": start_date,
+        "end_date": end_date,
+    })
+
+
+@login_required
+@require_POST
+def request_reversal(request, sale_line_id):
+    """Submit a reversal request for one of the logged-in shopkeeper's sale lines."""
+    try:
+        reversal = request_sale_reversal(
+            request.user,
+            sale_line_id,
+            request.POST.get("reason", ""),
+        )
+    except SaleError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f"Reversal request for sale item #{reversal.sale_line_id} sent to the owner.",
+        )
+    return redirect("my_sales")
+
+
+@login_required
 def invoice(request, sale_id):
     """A printable invoice for a credit sale. Read-only."""
-    sale = get_object_or_404(Sale.objects.select_related("customer", "cashier"), pk=sale_id)
+    sale = get_object_or_404(
+        Sale.objects.select_related("customer", "cashier"),
+        pk=sale_id,
+    )
 
     # The owner may open any invoice. A shopkeeper may open only their own sales from today.
     if not request.user.is_superuser:
-        if sale.cashier_id != request.user.pk or timezone.localtime(sale.timestamp).date() != timezone.localdate():
+        if (
+            sale.cashier_id != request.user.pk
+            or timezone.localtime(sale.timestamp).date() != timezone.localdate()
+        ):
             raise Http404("No invoice found.")
 
-    # An invoice is only for credit sales
     if sale.amount_on_credit <= 0 or sale.customer is None:
         raise Http404("This sale has no credit, so it has no invoice.")
 
@@ -247,18 +347,22 @@ def invoice(request, sale_id):
 @login_required
 def receipt(request, sale_id):
     """A printable receipt for a sale paid in full. Read-only."""
-    sale = get_object_or_404(Sale.objects.select_related("customer", "cashier"), pk=sale_id)
+    sale = get_object_or_404(
+        Sale.objects.select_related("customer", "cashier"),
+        pk=sale_id,
+    )
 
     # The owner may open any receipt. A shopkeeper may open only their own sales from today.
     if not request.user.is_superuser:
-        if sale.cashier_id != request.user.pk or timezone.localtime(sale.timestamp).date() != timezone.localdate():
+        if (
+            sale.cashier_id != request.user.pk
+            or timezone.localtime(sale.timestamp).date() != timezone.localdate()
+        ):
             raise Http404("No receipt found.")
 
-    # A receipt is only for sales paid in full. Credit sales have an invoice instead.
     if sale.amount_on_credit > 0:
         raise Http404("This sale has credit, so it has an invoice, not a receipt.")
 
-    # A registered customer's name, else the walk-in name, else just "Walk-in"
     if sale.customer:
         who = sale.customer.name
     else:
@@ -277,11 +381,17 @@ def receipt(request, sale_id):
 @login_required
 def payment_receipt(request, payment_id):
     """A printable receipt for money received from a customer. Read-only."""
-    payment = get_object_or_404(Payment.objects.select_related("customer", "received_by"), pk=payment_id)
+    payment = get_object_or_404(
+        Payment.objects.select_related("customer", "received_by"),
+        pk=payment_id,
+    )
 
-    # The owner may open any payment receipt. A shopkeeper may open only payments they received today.
+    # The owner may open any receipt. A shopkeeper may open only payments they received today.
     if not request.user.is_superuser:
-        if payment.received_by_id != request.user.pk or timezone.localtime(payment.timestamp).date() != timezone.localdate():
+        if (
+            payment.received_by_id != request.user.pk
+            or timezone.localtime(payment.timestamp).date() != timezone.localdate()
+        ):
             raise Http404("No receipt found.")
 
     owed_now, _ = credit_status(payment.customer)
@@ -289,7 +399,8 @@ def payment_receipt(request, payment_id):
         "payment": payment,
         "customer": payment.customer,
         "owed_now": owed_now,
-        "received_by": payment.received_by.get_full_name() or payment.received_by.get_username(),
+        "received_by": payment.received_by.get_full_name()
+        or payment.received_by.get_username(),
         "shop_name": settings.SHOP_NAME,
         "shop_phone": settings.SHOP_PHONE,
     })

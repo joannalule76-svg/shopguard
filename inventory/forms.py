@@ -13,7 +13,7 @@ class AddToBasketForm(forms.Form):
         max_digits=12,
         decimal_places=2,
         min_value=Decimal("0.01"),
-        required=False,  # blank means "use the listed price"
+        required=False,  # Blank means "use the listed price".
     )
 
     def clean(self):
@@ -22,32 +22,31 @@ class AddToBasketForm(forms.Form):
         quantity = cleaned.get("quantity")
         price = cleaned.get("price")
 
-        # If a field already failed its own check, stop here
+        # If a field already failed its own check, stop here.
         if not sku or not quantity:
             return cleaned
 
-        # 1. Find the item
+        # Find the item.
         item = InventoryItem.objects.filter(sku__iexact=sku.strip()).first()
         if item is None:
             raise forms.ValidationError("No item found with that Item ID.")
 
-        # 2. Zero-stock lockout
+        # Zero-stock lockout.
         if not item.is_active or item.stock_quantity == 0:
             raise forms.ValidationError(f"{item.name} is not available for sale.")
 
-        # 3. Quantity check (the message never shows the stock number)
+        # Quantity check.
         if quantity > item.stock_quantity:
             raise forms.ValidationError(f"Not enough stock of {item.name} for that quantity.")
 
-        # 4. Blank price means use the listed price
+        # Blank price means use the listed price.
         if price is None:
             price = item.selling_price
 
-        # 5. Price floor (the message never shows the minimum)
+        # Price floor.
         if price < item.min_price:
             raise forms.ValidationError("That price is below the allowed minimum.")
 
-        # Hand the checked values to the view
         cleaned["item"] = item
         cleaned["price"] = price
         return cleaned
@@ -76,6 +75,7 @@ class ConfirmSaleForm(forms.Form):
 
 class PaymentForm(forms.Form):
     """Money received from a customer who owes the shop."""
+
     customer = forms.ModelChoiceField(
         queryset=Customer.objects.filter(is_active=True).order_by("name"),
         empty_label="Choose a customer",
@@ -86,4 +86,13 @@ class PaymentForm(forms.Form):
         decimal_places=2,
         min_value=Decimal("0.01"),
         label="Amount received",
+    )
+
+
+class SaleReversalRequestForm(forms.Form):
+    reason = forms.CharField(
+        max_length=100,
+        strip=True,
+        label="Reason for reversal",
+        widget=forms.Textarea(attrs={"rows": 2}),
     )
