@@ -1,4 +1,3 @@
-from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -11,7 +10,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import AddToBasketForm, ConfirmSaleForm, PaymentForm
-from .models import Customer, InventoryItem, Payment, Sale
+from .models import Customer, InventoryItem, Payment, Sale, SaleReversal
 from .services import (
     SaleError,
     confirm_sale,
@@ -146,14 +145,22 @@ def receive_payment(request):
 @login_required
 def customer_balances(request):
     rows = []
-    for customer in Customer.objects.filter(is_active=True).order_by("name"):
+
+    # Inactive customers remain visible if they still owe money.
+    for customer in Customer.objects.order_by("name"):
         owed, overdue = credit_status(customer)
-        if owed > 0 or customer.credit_limit > 0:
+
+        if owed > 0 or (customer.is_active and customer.credit_limit > 0):
+            available = (
+                max(customer.credit_limit - owed, Decimal("0.00"))
+                if customer.is_active
+                else Decimal("0.00")
+            )
             rows.append({
                 "customer": customer,
                 "owed": owed,
                 "overdue": overdue,
-                "available": max(customer.credit_limit - owed, 0),
+                "available": available,
             })
 
     # Overdue first, then the biggest debts.
@@ -167,13 +174,13 @@ def customer_balances(request):
 
 @login_required
 def todays_sales(request):
-    """What the logged-in shopkeeper sold and collected today."""
+    """Show the logged-in shopkeeper's sales, payments and approved reversals for today."""
     today = timezone.localdate()
 
     sales = (
         Sale.objects.filter(cashier=request.user, timestamp__date=today)
         .select_related("customer")
-        .prefetch_related("lines__item")
+        .prefetch_related("lines__item", "lines__reversals")
         .order_by("-timestamp")
     )
     payments = (
@@ -181,27 +188,85 @@ def todays_sales(request):
         .select_related("customer")
         .order_by("-timestamp")
     )
+    reversals = (
+        SaleReversal.objects.filter(
+            sale_line__sale__cashier=request.user,
+            status=SaleReversal.ACCEPTED,
+            decided_at__date=today,
+        )
+        .select_related("sale_line__sale", "sale_line__item", "reversed_by")
+        .order_by("-decided_at")
+    )
 
     sale_rows = []
     sales_value = Decimal("0.00")
     cash_from_sales = Decimal("0.00")
     credit_given = Decimal("0.00")
-    for sale in sales:
-        paid_now = sale.total_amount - sale.amount_on_credit
-        sales_value += sale.total_amount
-        cash_from_sales += paid_now
-        credit_given += sale.amount_on_credit
 
+    for sale in sales:
         if sale.customer:
             who = sale.customer.name
         else:
             who = sale.customer_name or "Walk-in"
 
+        line_rows = []
+        accepted_value = Decimal("0.00")
+        accepted_credit = Decimal("0.00")
+
+        for line in sale.lines.all():
+            line_reversals = list(line.reversals.all())
+            accepted_for_line = [
+                reversal for reversal in line_reversals
+                if reversal.status == SaleReversal.ACCEPTED
+            ]
+            accepted_value += sum(
+                (reversal.sale_line.line_total for reversal in accepted_for_line),
+                Decimal("0.00"),
+            )
+            accepted_credit += sum(
+                (reversal.credit_cancelled for reversal in accepted_for_line),
+                Decimal("0.00"),
+            )
+
+            active_reversal = next(
+                (
+                    reversal for reversal in line_reversals
+                    if reversal.status in (
+                        SaleReversal.PENDING,
+                        SaleReversal.ACCEPTED,
+                    )
+                ),
+                None,
+            )
+            if active_reversal is None:
+                active_reversal = next(
+                    (
+                        reversal for reversal in reversed(line_reversals)
+                        if reversal.status == SaleReversal.REJECTED
+                    ),
+                    None,
+                )
+
+            line_rows.append({
+                "line": line,
+                "reversal": active_reversal,
+                "is_reversed": bool(accepted_for_line),
+            })
+
+        net_total = max(sale.total_amount - accepted_value, Decimal("0.00"))
+        net_credit = max(sale.amount_on_credit - accepted_credit, Decimal("0.00"))
+
+        sales_value += net_total
+        cash_from_sales += sale.total_amount - sale.amount_on_credit
+        credit_given += sale.amount_on_credit
+
         sale_rows.append({
             "sale": sale,
             "who": who,
-            "paid_now": paid_now,
-            "lines": list(sale.lines.all()),
+            "lines": line_rows,
+            "net_total": net_total,
+            "net_credit": net_credit,
+            "paid_now": sale.total_amount - sale.amount_on_credit,
         })
 
     payment_rows = []
@@ -215,15 +280,32 @@ def todays_sales(request):
             "owed_now": owed_now,
         })
 
+    reversal_rows = []
+    reversal_cash_refunded = Decimal("0.00")
+    reversal_credit_cancelled = Decimal("0.00")
+    for reversal in reversals:
+        reversal_cash_refunded += reversal.cash_refunded
+        reversal_credit_cancelled += reversal.credit_cancelled
+        reversal_rows.append({
+            "reversal": reversal,
+            "sale": reversal.sale_line.sale,
+            "line": reversal.sale_line,
+        })
+
+    total_cash_in = cash_from_sales + repayments - reversal_cash_refunded
+
     return render(request, "inventory/todays_sales.html", {
         "today": today,
         "sale_rows": sale_rows,
         "payment_rows": payment_rows,
+        "reversal_rows": reversal_rows,
         "sales_value": sales_value,
         "cash_from_sales": cash_from_sales,
-        "credit_given": credit_given,
         "repayments": repayments,
-        "total_cash_in": cash_from_sales + repayments,
+        "reversal_cash_refunded": reversal_cash_refunded,
+        "reversal_credit_cancelled": reversal_credit_cancelled,
+        "total_cash_in": total_cash_in,
+        "credit_given": credit_given,
     })
 
 
@@ -265,18 +347,21 @@ def my_sales(request):
 
         line_rows = []
         for line in sale.lines.all():
-            reversals = list(line.reversals.all())
+            reversal_records = list(line.reversals.all())
             live_reversal = next(
                 (
-                    reversal for reversal in reversals
-                    if reversal.status in (reversal.PENDING, reversal.ACCEPTED)
+                    reversal for reversal in reversal_records
+                    if reversal.status in (
+                        SaleReversal.PENDING,
+                        SaleReversal.ACCEPTED,
+                    )
                 ),
                 None,
             )
             line_rows.append({
                 "line": line,
                 "live_reversal": live_reversal,
-                "previous_reversals": reversals,
+                "previous_reversals": reversal_records,
             })
 
         sale_rows.append({

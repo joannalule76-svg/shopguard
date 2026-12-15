@@ -2,12 +2,12 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 
-# This tells you about the inventory item and its attributes.
 class InventoryItem(models.Model):
     sku = models.CharField("Item ID", max_length=20, unique=True)
     name = models.CharField(max_length=100)
@@ -21,11 +21,33 @@ class InventoryItem(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def clean(self):
+        super().clean()
+        errors = {}
+
+        for field_name, label in (
+            ("cost_price", "Cost price"),
+            ("selling_price", "Selling price"),
+            ("min_price", "Minimum price"),
+        ):
+            value = getattr(self, field_name)
+            if value is not None and value <= 0:
+                errors[field_name] = f"{label} must be greater than zero."
+
+        if (
+            self.min_price is not None
+            and self.selling_price is not None
+            and self.min_price > self.selling_price
+        ):
+            errors["min_price"] = "Minimum price cannot be higher than selling price."
+
+        if errors:
+            raise ValidationError(errors)
+
     def __str__(self):
         return f"{self.sku} - {self.name}"
 
 
-# A registered customer who may take items on credit.
 class Customer(models.Model):
     name = models.CharField(max_length=100)
     phone = models.CharField(max_length=20, blank=True, default="")
@@ -65,7 +87,6 @@ class Sale(models.Model):
         return f"Sale #{self.pk} - {self.timestamp:%Y-%m-%d %H:%M}"
 
 
-# The individual items sold in a sale.
 class SaleLine(models.Model):
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name="lines")
     item = models.ForeignKey(
@@ -84,7 +105,6 @@ class SaleLine(models.Model):
         return f"{self.item.sku} x{self.quantity} (Sale #{self.sale_id})"
 
 
-# The daily cash book and daily totals.
 class DailyBalance(models.Model):
     date = models.DateField(unique=True)
     total_cash = models.DecimalField(max_digits=16, decimal_places=2, default=0)
@@ -137,7 +157,6 @@ class SaleReversal(models.Model):
     )
     decided_at = models.DateTimeField(null=True, blank=True)
 
-    # Filled in only when the owner accepts the request.
     cash_refunded = models.DecimalField(
         max_digits=14,
         decimal_places=2,
@@ -165,7 +184,6 @@ class SaleReversal(models.Model):
         )
 
 
-# Money received from a customer to pay down what they owe.
 class Payment(models.Model):
     customer = models.ForeignKey(
         Customer,
@@ -183,7 +201,66 @@ class Payment(models.Model):
         return f"Payment #{self.pk} - {self.customer} - {self.amount}"
 
 
-# Permission from the owner for one customer to go past the normal credit rules for a week.
+class PaymentCorrection(models.Model):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+
+    STATUS_CHOICES = [
+        (PENDING, "Pending (waiting for the owner)"),
+        (ACCEPTED, "Accepted"),
+        (REJECTED, "Rejected"),
+    ]
+
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.PROTECT,
+        related_name="correction_requests",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="payment_correction_requests",
+    )
+    reason = models.CharField(max_length=100)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    status = models.CharField(
+        max_length=10,
+        choices=STATUS_CHOICES,
+        default=PENDING,
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payment_correction_decisions",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    amount_reversed = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=0,
+        help_text="The payment amount removed from the customer's balance when accepted.",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment"],
+                condition=models.Q(status__in=["pending", "accepted"]),
+                name="one_live_correction_per_payment",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Correction request for Payment #{self.payment_id} - "
+            f"{self.reason} ({self.get_status_display()})"
+        )
+
+
 class CreditApproval(models.Model):
     APPROVAL_DAYS = 7
 
@@ -215,7 +292,6 @@ class CreditApproval(models.Model):
         return f"Approval #{self.pk} - {self.customer} - extra {self.extra_amount}"
 
 
-# A record of stock coming in or being taken off after a count.
 class StockMovement(models.Model):
     RECEIVED = "received"
     CORRECTION = "correction"

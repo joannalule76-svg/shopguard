@@ -77,7 +77,7 @@ class PaymentForm(forms.Form):
     """Money received from a customer who owes the shop."""
 
     customer = forms.ModelChoiceField(
-        queryset=Customer.objects.filter(is_active=True).order_by("name"),
+        queryset=Customer.objects.order_by("name"),
         empty_label="Choose a customer",
         label="Customer",
     )
@@ -86,13 +86,4 @@ class PaymentForm(forms.Form):
         decimal_places=2,
         min_value=Decimal("0.01"),
         label="Amount received",
-    )
-
-
-class SaleReversalRequestForm(forms.Form):
-    reason = forms.CharField(
-        max_length=100,
-        strip=True,
-        label="Reason for reversal",
-        widget=forms.Textarea(attrs={"rows": 2}),
     )
