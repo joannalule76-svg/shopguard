@@ -20,13 +20,16 @@ from .models import (
     PaymentCorrection,
     Sale,
     SaleReversal,
+    StockCount,
 )
 from .services import (
     SaleError,
     confirm_sale,
     credit_status,
+    items_to_count,
     record_expense,
     record_payment,
+    record_stock_count,
     request_payment_correction,
     request_sale_reversal,
     unpaid_credit_sales,
@@ -192,6 +195,43 @@ def expenses(request):
         "form": form,
         "expenses": todays,
         "total": total,
+    })
+
+
+@login_required
+def shift_count(request):
+    """Blind count: the shopkeeper never sees what the system expects."""
+    rows = [{"item": item, "text": "", "bad": False} for item in items_to_count()]
+    kind = request.POST.get("kind", "")
+    note = request.POST.get("note", "")
+
+    if request.method == "POST":
+        counts = {}
+        for row in rows:
+            row["text"] = request.POST.get(f"count-{row['item'].pk}", "").strip()
+            text = row["text"]
+            if text.isascii() and text.isdigit() and len(text) <= 9:
+                counts[row["item"].pk] = int(text)
+            else:
+                row["bad"] = True
+        try:
+            record_stock_count(request.user, kind, counts, note)
+        except SaleError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, "Your count was saved and sent to the owner.")
+            return redirect("shift_count")
+
+    recent = StockCount.objects.filter(
+        counted_by=request.user,
+        timestamp__date=timezone.localdate(),
+    ).order_by("-timestamp", "-pk")
+    return render(request, "inventory/shift_count.html", {
+        "rows": rows,
+        "kinds": StockCount.KIND_CHOICES,
+        "kind": kind,
+        "note": note,
+        "recent": recent,
     })
 
 

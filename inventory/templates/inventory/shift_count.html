@@ -1,0 +1,59 @@
+{% extends "inventory/base.html" %}
+
+{% block title %}Shift Count | ShopGuard{% endblock %}
+
+{% block content %}
+<style>
+  .card { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+  input[type=text], select { padding: 7px; }
+  .bad { border: 2px solid #b91c1c; }
+  .btn { background: #2563eb; color: white; border: none; padding: 9px 18px; border-radius: 4px; cursor: pointer; }
+</style>
+
+<h2>Shift count</h2>
+
+<div class="card">
+  <p>Count what is really on the shelf. Count every item, and type 0 if there is none.
+     Once saved, a count cannot be changed.</p>
+  <form method="post">
+    {% csrf_token %}
+    <p>
+      <label>This count is for:
+        <select name="kind" required>
+          <option value="">Choose one</option>
+          {% for value, label in kinds %}
+            <option value="{{ value }}" {% if value == kind %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </p>
+    <table>
+      <tr><th>Item ID</th><th>Item</th><th>On the shelf</th></tr>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.item.sku }}</td>
+          <td>{{ row.item.name }}</td>
+          <td><input type="text" inputmode="numeric" name="count-{{ row.item.pk }}"
+                     value="{{ row.text }}" autocomplete="off"
+                     {% if row.bad %}class="bad"{% endif %} required></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="3">There are no items to count.</td></tr>
+      {% endfor %}
+    </table>
+    <p><label>Note (optional): <input type="text" name="note" maxlength="200" value="{{ note }}"></label></p>
+    <button type="submit" class="btn">Save count</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Your counts today</h3>
+  {% for count in recent %}
+    <p>{{ count.timestamp|time:"H:i" }} · {{ count.get_kind_display }}</p>
+  {% empty %}
+    <p>No counts yet today.</p>
+  {% endfor %}
+</div>
+{% endblock %}

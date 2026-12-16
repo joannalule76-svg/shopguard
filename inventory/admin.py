@@ -15,6 +15,8 @@ from .models import (
     Sale,
     SaleLine,
     SaleReversal,
+    StockCount,
+    StockCountLine,
     StockMovement,
 )
 from .services import (
@@ -453,6 +455,61 @@ class ExpenseAdmin(admin.ModelAdmin):
                 self.message_user(request, f"Expense #{expense.pk}: {error}", level=messages.ERROR)
             else:
                 self.message_user(request, f"Expense #{expense.pk} voided.", level=messages.SUCCESS)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class StockCountLineInline(admin.TabularInline):
+    model = StockCountLine
+    extra = 0
+    can_delete = False
+    fields = ("item", "system_quantity", "counted", "result", "cost_of_difference")
+    readonly_fields = fields
+
+    @admin.display(description="Result")
+    def result(self, obj):
+        if obj.difference < 0:
+            return f"{-obj.difference} MISSING"
+        if obj.difference > 0:
+            return f"{obj.difference} extra"
+        return "Matches"
+
+    @admin.display(description="Cost of difference")
+    def cost_of_difference(self, obj):
+        return abs(obj.difference) * obj.unit_cost_price
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(StockCount)
+class StockCountAdmin(admin.ModelAdmin):
+    list_display = ("id", "timestamp", "counted_by", "kind", "missing_units", "missing_cost", "extra_units", "note")
+    list_filter = ("kind", "counted_by", "timestamp")
+    readonly_fields = ("kind", "counted_by", "timestamp", "note")
+    inlines = [StockCountLineInline]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("lines")
+
+    @admin.display(description="Missing units")
+    def missing_units(self, obj):
+        return sum(-line.difference for line in obj.lines.all() if line.difference < 0)
+
+    @admin.display(description="Missing (cost)")
+    def missing_cost(self, obj):
+        return sum(
+            -line.difference * line.unit_cost_price
+            for line in obj.lines.all() if line.difference < 0
+        )
+
+    @admin.display(description="Extra units")
+    def extra_units(self, obj):
+        return sum(line.difference for line in obj.lines.all() if line.difference > 0)
 
     def has_add_permission(self, request):
         return False

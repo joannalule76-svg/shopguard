@@ -286,6 +286,45 @@ class Expense(models.Model):
         return f"Expense #{self.pk} - {self.reason} - {self.amount}"
 
 
+class StockCount(models.Model):
+    """A blind count of the shelf at the start or end of a shift. Never edited or deleted."""
+
+    START = "start"
+    END = "end"
+    KIND_CHOICES = [
+        (START, "Start of shift (taking over)"),
+        (END, "End of shift (handing over)"),
+    ]
+
+    kind = models.CharField(max_length=5, choices=KIND_CHOICES)
+    counted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="stock_counts",
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    def __str__(self):
+        return f"Count #{self.pk} - {self.get_kind_display()}"
+
+
+class StockCountLine(models.Model):
+    stock_count = models.ForeignKey(StockCount, on_delete=models.PROTECT, related_name="lines")
+    item = models.ForeignKey(InventoryItem, on_delete=models.PROTECT, related_name="count_lines")
+    counted = models.PositiveIntegerField()
+    system_quantity = models.PositiveIntegerField()
+    unit_cost_price = models.DecimalField(max_digits=10, decimal_places=2)
+
+    @property
+    def difference(self):
+        """Negative means missing from the shelf, positive means extra."""
+        return self.counted - self.system_quantity
+
+    def __str__(self):
+        return f"{self.item} counted {self.counted}"
+
+
 class CreditApproval(models.Model):
     APPROVAL_DAYS = 7
 

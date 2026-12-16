@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
-from django.db.models import F, Max, Sum
+from django.db.models import F, Max, Q, Sum
 from django.utils import timezone
 
 from .models import (
@@ -16,6 +16,8 @@ from .models import (
     Sale,
     SaleLine,
     SaleReversal,
+    StockCount,
+    StockCountLine,
     StockMovement,
 )
 
@@ -211,6 +213,42 @@ def void_expense(owner, expense_id):
         updated_at=timezone.now(),
     )
     return expense
+
+
+def items_to_count():
+    """Every item on sale, plus stopped items that should still have stock."""
+    return InventoryItem.objects.filter(
+        Q(is_active=True) | Q(stock_quantity__gt=0)
+    ).order_by("name", "pk")
+
+
+@transaction.atomic
+def record_stock_count(user, kind, counts, note=""):
+    """Save a blind count. `counts` is {item id: number on the shelf}. Stock is not changed."""
+    if kind not in (StockCount.START, StockCount.END):
+        raise SaleError("Choose start or end of shift. Nothing was saved.")
+    note = (note or "").strip()
+    if len(note) > 200:
+        raise SaleError("The note must be 200 characters or fewer. Nothing was saved.")
+
+    items = list(items_to_count())
+    if not items:
+        raise SaleError("There are no items to count.")
+    if any(counts.get(item.pk) is None or counts[item.pk] < 0 for item in items):
+        raise SaleError("Count every item. Type 0 if there is none. Nothing was saved.")
+
+    stock_count = StockCount.objects.create(kind=kind, counted_by=user, note=note)
+    StockCountLine.objects.bulk_create([
+        StockCountLine(
+            stock_count=stock_count,
+            item=item,
+            counted=counts[item.pk],
+            system_quantity=item.stock_quantity,
+            unit_cost_price=item.cost_price,
+        )
+        for item in items
+    ])
+    return stock_count
 
 
 @transaction.atomic
