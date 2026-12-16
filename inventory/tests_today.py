@@ -187,7 +187,7 @@ class PaymentReceiptTests(ShopTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "PAYMENT RECEIPT")
         self.assertContains(response, "Mama Joan")
-        self.assertContains(response, "1500")
+        self.assertContains(response, "1,500")
         self.assertEqual(response.context["owed_now"], Decimal("3500"))
 
     def test_shopkeeper_cannot_open_someone_elses_payment(self):
