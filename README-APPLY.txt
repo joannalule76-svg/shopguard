@@ -1,6 +1,6 @@
 ShopGuard Admin Styling — Step 2
 
-This patch styles Django's owner/admin pages to match the approved ShopGuard look: graphite header and navigation, warm light content, amber buttons, the LMBK logo, and bordered tables. It also replaces Django's default admin headings and browser-tab title with ShopGuard wording.
+This patch styles Django's owner/admin pages to match the approved ShopGuard look: graphite header and navigation, warm light content, amber buttons, the LMBK logo, bordered tables, and visible row shading before hover. It also replaces Django's default admin headings and browser-tab title with ShopGuard wording.
 
 Apply the ZIP into D:\shopguard, the folder containing manage.py. Allow the files to merge/replace.
 Then run:
