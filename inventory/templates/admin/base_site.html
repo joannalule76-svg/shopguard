@@ -1,13 +1,125 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin/base.html" %}
+{% load static %}
 
 {% block extrastyle %}
   {{ block.super }}
   <style>
-    #content-main table { border-collapse: collapse !important; border: 1px solid #9ca3af !important; }
-    #content-main table th,
-    #content-main table td { border: 1px solid #9ca3af !important; }
-    #result_list { border-collapse: collapse !important; }
-    #result_list th,
-    #result_list td { border: 1px solid #9ca3af !important; }
+    :root {
+      --shopguard-graphite: #20231f;
+      --shopguard-graphite-soft: #292d28;
+      --shopguard-paper: #f5f3ed;
+      --shopguard-panel: #fbfaf6;
+      --shopguard-ink: #242722;
+      --shopguard-muted: #77796f;
+      --shopguard-line: #dedbd2;
+      --shopguard-amber: #c58d3b;
+      --shopguard-amber-dark: #9a6b29;
+    }
+    body, #container { background: var(--shopguard-paper); color: var(--shopguard-ink); }
+    #header {
+      background: var(--shopguard-graphite);
+      color: #f4efe3;
+      border-bottom: 3px solid var(--shopguard-amber);
+    }
+    #branding h1 { margin: 0; }
+    #branding h1 a {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: #f4efe3;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 23px;
+      font-weight: 700;
+    }
+    #branding h1 img {
+      width: 48px;
+      height: 48px;
+      padding: 2px;
+      border-radius: 3px;
+      background: #fff;
+      object-fit: contain;
+    }
+    #branding .admin-label {
+      display: block;
+      margin-top: 3px;
+      color: #b9b5aa;
+      font-family: Arial, sans-serif;
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    #user-tools { color: #dedbd2; }
+    #user-tools a { color: #f4efe3; }
+    #user-tools a:hover { color: #e7bd79; }
+    #nav-sidebar {
+      background: var(--shopguard-graphite-soft);
+      border-right: 1px solid #494c45;
+    }
+    #nav-sidebar a, #nav-sidebar th { color: #e8e4d9; }
+    #nav-sidebar .current-model, #nav-sidebar .current-app .section {
+      background: #3a3e37;
+      border-left: 3px solid var(--shopguard-amber);
+    }
+    .breadcrumbs {
+      background: #eeeae1;
+      color: var(--shopguard-muted);
+      border-bottom: 1px solid var(--shopguard-line);
+    }
+    .breadcrumbs a { color: var(--shopguard-amber-dark); }
+    #content h1, #content h2, #content h3 { color: var(--shopguard-ink); }
+    #content-main table,
+    #result_list {
+      border-collapse: collapse !important;
+      border: 1px solid #c9c6bc !important;
+      background: var(--shopguard-panel);
+    }
+    #content-main table th, #content-main table td,
+    #result_list th, #result_list td {
+      border: 1px solid var(--shopguard-line) !important;
+    }
+    #result_list thead th { background: #f1eee5; }
+    #result_list tbody tr:hover { background: #f7f2e8; }
+    #content-main input[type=submit], #content-main .button,
+    #content-main a.button, .submit-row input {
+      border: 1px solid var(--shopguard-amber-dark);
+      border-radius: 3px;
+      background: var(--shopguard-amber);
+      color: #fff;
+      font-weight: 700;
+    }
+    #content-main input[type=submit]:hover, #content-main .button:hover,
+    #content-main a.button:hover, .submit-row input:hover {
+      background: var(--shopguard-amber-dark);
+    }
+    #content a:link, #content a:visited { color: #8d632b; }
+    #content a:hover { color: #5d421e; }
+    .module, .inline-group, #changelist-form .results {
+      border-color: var(--shopguard-line);
+      background: var(--shopguard-panel);
+    }
+    .module h2, .module caption, .inline-group h2 {
+      background: var(--shopguard-graphite-soft);
+      color: #f4efe3;
+    }
+    @media (max-width: 767px) {
+      #branding h1 a { font-size: 17px; }
+      #branding h1 img { width: 40px; height: 40px; }
+      #user-tools { font-size: 11px; }
+    }
   </style>
 {% endblock %}
+
+{% block branding %}
+  <h1 id="site-name">
+    <a href="{% url 'admin:index' %}">
+      <img src="{% static 'inventory/images/lmbk-logo.png' %}" alt="">
+      <span>
+        {{ shop_name|default:"ShopGuard" }}
+        <span class="admin-label">Owner panel · ShopGuard</span>
+      </span>
+    </a>
+  </h1>
+{% endblock %}
+
+{% block title %}{{ shop_name|default:"ShopGuard" }} | Owner panel{% endblock %}
