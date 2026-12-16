@@ -98,6 +98,8 @@ class SaleAdmin(admin.ModelAdmin):
 
 @admin.register(DailyBalance)
 class DailyBalanceAdmin(admin.ModelAdmin):
+    # Adds the report buttons at the top of the Daily balances list.
+    change_list_template = "inventory/dailybalance_changelist.html"
     list_display = (
         "date",
         "total_cash",
