@@ -73,6 +73,18 @@ class ConfirmSaleForm(forms.Form):
     )
 
 
+class ExpenseForm(forms.Form):
+    """Money the shop has spent."""
+
+    amount = forms.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        label="Amount spent",
+    )
+    reason = forms.CharField(max_length=100, label="Spent on")
+
+
 class PaymentForm(forms.Form):
     """Money received from a customer who owes the shop."""
 

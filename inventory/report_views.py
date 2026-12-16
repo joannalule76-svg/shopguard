@@ -9,7 +9,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from .models import InventoryItem, SaleLine, SaleReversal
+from .models import Expense, InventoryItem, SaleLine, SaleReversal
 
 ZERO = Decimal("0.00")
 
@@ -87,7 +87,21 @@ def profit_report(request):
             seller["discount"] += discount
             bargains.append({"line": line, "discount": discount, "profit": profit})
 
+    spending = list(
+        Expense.objects.filter(
+            timestamp__date__gte=start,
+            timestamp__date__lte=end,
+            voided_at__isnull=True,
+        )
+        .select_related("recorded_by")
+        .order_by("-timestamp", "-pk")
+    )
+    expense_total = sum((e.amount for e in spending), ZERO)
+
     return render(request, "inventory/profit_report.html", {
+        "expenses": spending,
+        "expense_total": expense_total,
+        "net_profit": sales_total - cost_total - expense_total,
         "start": start,
         "end": end,
         "sales_total": sales_total,

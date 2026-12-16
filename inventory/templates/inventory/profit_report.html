@@ -27,7 +27,26 @@
   <div><span>Sales</span><strong>{{ sales_total }}</strong></div>
   <div><span>Cost of goods</span><strong>{{ cost_total }}</strong></div>
   <div><span>Profit on goods</span><strong>{{ profit_total }}</strong></div>
+  <div><span>Expenses</span><strong>{{ expense_total }}</strong></div>
+  <div><span>Profit after expenses</span><strong {% if net_profit < 0 %}class="loss"{% endif %}>{{ net_profit }}</strong></div>
   <div><span>Given away by bargaining</span><strong>{{ discount_total }}</strong></div>
+</div>
+
+<div class="card">
+  <h3>Expenses</h3>
+  <table>
+    <tr><th>Date</th><th>Spent on</th><th>Recorded by</th><th class="num">Amount</th></tr>
+    {% for expense in expenses %}
+      <tr>
+        <td>{{ expense.timestamp|date:"d M, H:i" }}</td>
+        <td>{{ expense.reason }}</td>
+        <td>{{ expense.recorded_by.get_username }}</td>
+        <td class="num">{{ expense.amount }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4">No expenses in these dates.</td></tr>
+    {% endfor %}
+  </table>
 </div>
 
 <div class="card">

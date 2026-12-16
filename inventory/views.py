@@ -11,9 +11,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from .forms import AddToBasketForm, ConfirmSaleForm, PaymentForm
+from .forms import AddToBasketForm, ConfirmSaleForm, ExpenseForm, PaymentForm
 from .models import (
     Customer,
+    Expense,
     InventoryItem,
     Payment,
     PaymentCorrection,
@@ -24,6 +25,7 @@ from .services import (
     SaleError,
     confirm_sale,
     credit_status,
+    record_expense,
     record_payment,
     request_payment_correction,
     request_sale_reversal,
@@ -163,6 +165,37 @@ def receive_payment(request):
 
 
 @login_required
+def expenses(request):
+    """Record money spent, and see today's expenses."""
+    form = ExpenseForm()
+    if request.method == "POST":
+        form = ExpenseForm(request.POST)
+        if form.is_valid():
+            try:
+                expense = record_expense(
+                    request.user,
+                    form.cleaned_data["amount"],
+                    form.cleaned_data["reason"],
+                )
+            except SaleError as error:
+                messages.error(request, str(error))
+            else:
+                messages.success(request, f"Expense of {expense.amount} recorded.")
+                return redirect("expenses")
+
+    todays = Expense.objects.filter(
+        recorded_by=request.user,
+        timestamp__date=timezone.localdate(),
+    ).order_by("-timestamp", "-pk")
+    total = sum((e.amount for e in todays if e.voided_at is None), Decimal("0.00"))
+    return render(request, "inventory/expenses.html", {
+        "form": form,
+        "expenses": todays,
+        "total": total,
+    })
+
+
+@login_required
 def customer_balances(request):
     rows = []
 
@@ -280,6 +313,18 @@ def todays_sales(request):
         .aggregate(t=Sum("amount_reversed"))["t"]
         or Decimal("0.00")
     )
+    spent = (
+        Expense.objects.filter(recorded_by=request.user, timestamp__date=today)
+        .aggregate(t=Sum("amount"))["t"]
+        or Decimal("0.00")
+    )
+    voided_expenses = (
+        Expense.objects.filter(recorded_by=request.user, voided_at__date=today)
+        .aggregate(t=Sum("amount"))["t"]
+        or Decimal("0.00")
+    )
+    net_expenses = spent - voided_expenses
+
     reversals = (
         SaleReversal.objects.filter(
             sale_line__sale__cashier=request.user,
@@ -387,6 +432,7 @@ def todays_sales(request):
 
     total_cash_in = (
         cash_from_sales + repayments - reversal_cash_refunded - voided_payments
+        - net_expenses
     )
 
     return render(request, "inventory/todays_sales.html", {
@@ -398,6 +444,7 @@ def todays_sales(request):
         "cash_from_sales": cash_from_sales,
         "repayments": repayments,
         "voided_payments": voided_payments,
+        "net_expenses": net_expenses,
         "reversal_cash_refunded": reversal_cash_refunded,
         "reversal_credit_cancelled": reversal_credit_cancelled,
         "total_cash_in": total_cash_in,

@@ -8,6 +8,7 @@ from .models import (
     CreditApproval,
     Customer,
     DailyBalance,
+    Expense,
     InventoryItem,
     Payment,
     PaymentCorrection,
@@ -24,6 +25,7 @@ from .services import (
     check_stock_movement,
     reject_payment_correction,
     reject_sale_reversal,
+    void_expense,
 )
 
 
@@ -105,6 +107,8 @@ class DailyBalanceAdmin(admin.ModelAdmin):
         "total_cash",
         "credit_given",
         "repayments_received",
+        "expenses",
+        "cash_expected",
         "total_items_sold",
         "transaction_count",
     )
@@ -113,6 +117,8 @@ class DailyBalanceAdmin(admin.ModelAdmin):
         "total_cash",
         "credit_given",
         "repayments_received",
+        "expenses",
+        "cash_expected",
         "total_items_sold",
         "transaction_count",
         "updated_at",
@@ -124,12 +130,18 @@ class DailyBalanceAdmin(admin.ModelAdmin):
         "total_cash",
         "credit_given",
         "repayments_received",
+        "expenses",
+        "cash_expected",
         "total_items_sold",
         "transaction_count",
         "updated_at",
         "items_sold_summary",
         "every_sale_line",
     )
+
+    @admin.display(description="Cash expected (sales cash + repayments - expenses)")
+    def cash_expected(self, obj):
+        return obj.total_cash + obj.repayments_received - obj.expenses
 
     @admin.display(description="Items sold, grouped")
     def items_sold_summary(self, obj):
@@ -412,6 +424,35 @@ class PaymentCorrectionAdmin(admin.ModelAdmin):
     @admin.action(description="Reject selected void requests")
     def reject_selected(self, request, queryset):
         self._decide(request, queryset, reject_payment_correction, "Rejected")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Expense)
+class ExpenseAdmin(admin.ModelAdmin):
+    list_display = ("id", "timestamp", "reason", "amount", "recorded_by", "voided")
+    list_filter = ("recorded_by", "timestamp")
+    search_fields = ("reason",)
+    readonly_fields = ("amount", "reason", "recorded_by", "timestamp", "voided_by", "voided_at")
+    actions = ("void_selected",)
+
+    @admin.display(boolean=True, description="Voided")
+    def voided(self, obj):
+        return obj.voided_at is not None
+
+    @admin.action(description="Void selected expenses (wrong entries)")
+    def void_selected(self, request, queryset):
+        for expense in queryset:
+            try:
+                void_expense(request.user, expense.pk)
+            except SaleError as error:
+                self.message_user(request, f"Expense #{expense.pk}: {error}", level=messages.ERROR)
+            else:
+                self.message_user(request, f"Expense #{expense.pk} voided.", level=messages.SUCCESS)
 
     def has_add_permission(self, request):
         return False

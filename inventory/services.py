@@ -9,6 +9,7 @@ from .models import (
     CreditApproval,
     Customer,
     DailyBalance,
+    Expense,
     InventoryItem,
     Payment,
     PaymentCorrection,
@@ -166,6 +167,50 @@ def record_payment(user, customer, amount):
         updated_at=timezone.now(),
     )
     return payment
+
+
+@transaction.atomic
+def record_expense(user, amount, reason):
+    """Record money spent and add it to today's cash book."""
+    reason = (reason or "").strip()
+    if amount is None or amount <= 0:
+        raise SaleError("The expense must be more than zero. Nothing was saved.")
+    if not reason:
+        raise SaleError("Say what the money was spent on. Nothing was saved.")
+    if len(reason) > 100:
+        raise SaleError("The description must be 100 characters or fewer. Nothing was saved.")
+
+    expense = Expense.objects.create(amount=amount, reason=reason, recorded_by=user)
+    balance, _ = DailyBalance.objects.get_or_create(date=timezone.localdate())
+    DailyBalance.objects.filter(pk=balance.pk).update(
+        expenses=F("expenses") + amount,
+        updated_at=timezone.now(),
+    )
+    return expense
+
+
+@transaction.atomic
+def void_expense(owner, expense_id):
+    """The owner cancels a wrong expense. It stays in the history."""
+    if not owner.is_superuser:
+        raise SaleError("Only the owner can void an expense.")
+    expense = Expense.objects.select_for_update().filter(pk=expense_id).first()
+    if expense is None:
+        raise SaleError("That expense could not be found.")
+    if expense.voided_at is not None:
+        raise SaleError("That expense is already voided.")
+
+    expense.voided_by = owner
+    expense.voided_at = timezone.now()
+    expense.save(update_fields=["voided_by", "voided_at"])
+
+    # Like other corrections, this comes off the cash book on the day it is made.
+    balance, _ = DailyBalance.objects.get_or_create(date=timezone.localdate())
+    DailyBalance.objects.filter(pk=balance.pk).update(
+        expenses=F("expenses") - expense.amount,
+        updated_at=timezone.now(),
+    )
+    return expense
 
 
 @transaction.atomic

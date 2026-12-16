@@ -13,6 +13,7 @@ urlpatterns = [
     path("reports/debts/", views.debt_report, name="debt_report"),
     path("reports/profit/", report_views.profit_report, name="profit_report"),
     path("reports/stock-check/", report_views.stock_check, name="stock_check"),
+    path("expenses/", views.expenses, name="expenses"),
     path("today/", views.todays_sales, name="todays_sales"),
     path("my-sales/", views.my_sales, name="my_sales"),
     path(

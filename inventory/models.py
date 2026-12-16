@@ -110,6 +110,7 @@ class DailyBalance(models.Model):
     total_cash = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     credit_given = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     repayments_received = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    expenses = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     total_items_sold = models.PositiveIntegerField(default=0)
     transaction_count = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
@@ -259,6 +260,30 @@ class PaymentCorrection(models.Model):
             f"Correction request for Payment #{self.payment_id} - "
             f"{self.reason} ({self.get_status_display()})"
         )
+
+
+class Expense(models.Model):
+    """Money spent by the shop. Never edited or deleted; the owner can only void it."""
+
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reason = models.CharField("Spent on", max_length=100)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="expenses_recorded",
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    voided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="expenses_voided",
+    )
+    voided_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Expense #{self.pk} - {self.reason} - {self.amount}"
 
 
 class CreditApproval(models.Model):
