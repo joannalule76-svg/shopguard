@@ -1,118 +1,280 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}ShopGuard{% endblock %}</title>
+  <title>{% block title %}{{ shop_name|default:"ShopGuard" }}{% endblock %}</title>
   <style>
+    :root {
+      --ink: #242722;
+      --graphite: #20231f;
+      --graphite-soft: #292d28;
+      --paper: #f5f3ed;
+      --panel: #fbfaf6;
+      --white: #ffffff;
+      --muted: #77796f;
+      --line: #dedbd2;
+      --amber: #c58d3b;
+      --amber-dark: #9a6b29;
+      --green-soft: #edf0e8;
+      --green-ink: #596347;
+    }
+    * { box-sizing: border-box; }
     body {
-      font-family: Arial, sans-serif;
-      background: #f3f4f6;
       margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 15px;
     }
-    header {
-      background: #1f2937;
-      color: white;
-      padding: 12px 24px;
+    .topbar {
+      min-height: 96px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      gap: 22px;
+      padding: 10px 28px;
+      background: var(--graphite);
+      color: #f4efe3;
+      border-bottom: 3px solid var(--amber);
     }
-    header h1 {
-      margin: 0;
-      font-size: 20px;
+    .shop-brand {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 16px;
     }
-    header form {
-      display: inline;
-      margin: 0;
-    }
-    header span {
-      margin-right: 12px;
-      font-size: 14px;
-    }
-    header button {
-      background: #dc2626;
-      color: white;
-      border: none;
-      padding: 6px 14px;
+    .shop-logo {
+      width: 76px;
+      height: 76px;
+      flex: 0 0 76px;
+      padding: 2px;
+      object-fit: contain;
+      background: #fff;
       border-radius: 4px;
+    }
+    .shop-brand-copy { min-width: 0; }
+    .shop-brand h1 {
+      margin: 0;
+      color: #f4efe3;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(22px, 2.3vw, 32px);
+      line-height: 1.15;
+      letter-spacing: 0.4px;
+      overflow-wrap: anywhere;
+    }
+    .shop-brand p {
+      margin: 6px 0 0;
+      color: #b9b5aa;
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    .app-brand {
+      min-width: 150px;
+      padding-left: 24px;
+      border-left: 1px solid #4d514a;
+    }
+    .app-brand span {
+      display: block;
+      margin-bottom: 4px;
+      color: #b9b5aa;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    .app-brand strong {
+      color: #eee9df;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+    }
+    .account-area {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-left: 18px;
+      border-left: 1px solid #4d514a;
+      white-space: nowrap;
+    }
+    .account-area span { color: #dedbd2; font-size: 13px; }
+    .account-area form { margin: 0; }
+    .account-area button {
+      border: 1px solid #746041;
+      border-radius: 3px;
+      padding: 9px 13px;
+      background: transparent;
+      color: #f4efe3;
+      font-size: 12px;
       cursor: pointer;
     }
-    main {
-      padding: 24px;
-      max-width: 900px;
-      margin: 0 auto;
+    .account-area button:hover { background: #3a3e37; }
+    .app-layout { display: flex; min-height: calc(100vh - 96px); }
+    .sidebar {
+      width: 225px;
+      flex: 0 0 225px;
+      padding: 25px 14px;
+      background: var(--graphite-soft);
     }
-    .message {
-      padding: 10px;
-      border-radius: 4px;
-      margin-bottom: 12px;
-      background: #dbeafe;
+    .nav-heading {
+      margin: 0 14px 10px;
+      color: #a8a69b;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
     }
-    .message.error {
-      background: #fee2e2;
-      color: #b91c1c;
-    }
-    .message.success {
-      background: #dcfce7;
-      color: #166534;
-    }
-    nav {
-      background: #374151;
-      padding: 0 24px;
-    }
-    nav a {
-      display: inline-block;
-      color: #e5e7eb;
-      text-decoration: none;
-      padding: 10px 14px;
+    .sidebar a {
+      display: block;
+      margin: 2px 0;
+      padding: 12px 14px 12px 17px;
+      border-left: 3px solid transparent;
+      border-radius: 2px;
+      color: #d1cec3;
       font-size: 14px;
+      text-decoration: none;
     }
-    nav a:hover {
-      background: #4b5563;
-      color: white;
+    .sidebar a:hover, .sidebar a.active {
+      border-left-color: var(--amber);
+      background: #3a3e37;
+      color: #fffaf0;
     }
-    table { border-collapse: collapse; border: 1px solid #9ca3af; }
-    table th, table td { border: 1px solid #9ca3af; }
+    .nav-divider { height: 1px; margin: 18px 14px; background: #494c45; }
+    main {
+      width: min(100%, 1440px);
+      min-width: 0;
+      margin: 0 auto;
+      padding: 30px 34px 46px;
+    }
+    h2, h3 { color: var(--ink); }
+    h2 { font-family: Georgia, "Times New Roman", serif; font-size: 28px; }
+    .message {
+      margin-bottom: 14px;
+      padding: 12px 15px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--amber);
+      border-radius: 3px;
+      background: var(--panel);
+    }
+    .message.error { border-left-color: #b5453c; background: #fff3f1; color: #8f2d27; }
+    .message.success { border-left-color: #748455; background: #f3f5ef; color: #48553a; }
+    table {
+      border-collapse: collapse;
+      border: 1px solid #c9c6bc;
+    }
+    table th, table td {
+      border: 1px solid #dedbd2;
+      padding: 8px 10px;
+    }
+    table th {
+      background: #f1eee5;
+      color: #55594f;
+    }
+    input, select, textarea {
+      max-width: 100%;
+      border: 1px solid #c9c6bc;
+      border-radius: 3px;
+      padding: 9px 10px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    button, input[type="submit"] {
+      border: 1px solid var(--amber-dark);
+      border-radius: 3px;
+      padding: 9px 14px;
+      background: var(--amber);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover, input[type="submit"]:hover { background: var(--amber-dark); }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--panel);
+      box-shadow: 0 2px 8px rgba(32, 35, 31, 0.04);
+    }
+    @media (max-width: 900px) {
+      .topbar { gap: 14px; padding: 10px 16px; }
+      .app-brand { min-width: 0; padding-left: 14px; }
+      .account-area { padding-left: 12px; }
+      .sidebar { width: 190px; flex-basis: 190px; }
+      main { padding: 24px 18px 36px; }
+    }
+    @media (max-width: 650px) {
+      .topbar { min-height: 76px; }
+      .shop-logo { width: 54px; height: 54px; flex-basis: 54px; }
+      .shop-brand { gap: 10px; }
+      .shop-brand h1 { font-size: 20px; }
+      .shop-brand p, .app-brand, .account-area span { display: none; }
+      .app-layout { display: block; }
+      .sidebar {
+        display: flex;
+        width: 100%;
+        padding: 8px;
+        overflow-x: auto;
+      }
+      .nav-heading, .nav-divider { display: none; }
+      .sidebar a { flex: 0 0 auto; padding: 10px; }
+      main { padding: 20px 12px 30px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>ShopGuard POS</h1>
-    <div>
-      <span>Logged in as {{ user.username }}</span>
-      <form method="post" action="{% url 'logout' %}">
-        {% csrf_token %}
-        <button type="submit">Log out</button>
-      </form>
+  <header class="topbar">
+    <div class="shop-brand">
+      <img class="shop-logo" src="{% static 'inventory/images/lmbk-logo.png' %}" alt="{{ shop_name|default:'Shop' }} logo">
+      <div class="shop-brand-copy">
+        <h1>{{ shop_name|default:"ShopGuard" }}</h1>
+        <p>Sales · Stock · Customer accounts</p>
+      </div>
     </div>
+    <div class="app-brand">
+      <span>Powered by</span>
+      <strong>ShopGuard</strong>
+    </div>
+    {% if user.is_authenticated %}
+      <div class="account-area">
+        <span>{{ user.username }}</span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button type="submit">Log out</button>
+        </form>
+      </div>
+    {% endif %}
   </header>
 
-  <nav>
-    <a href="{% url 'sales_entry' %}">Sales</a>
-    <a href="{% url 'todays_sales' %}">Today's sales</a>
-    <a href="{% url 'my_sales' %}">My sales</a>
-    <a href="{% url 'customer_balances' %}">Customer balances</a>
-    <a href="{% url 'receive_payment' %}">Receive payment</a>
-    <a href="{% url 'expenses' %}">Expenses</a>
-    <a href="{% url 'shift_count' %}">Shift count</a>
-    <a href="{% url 'my_payments' %}">My payments</a>
-    {% if user.is_superuser %}
-      <a href="{% url 'debt_report' %}">Debt report</a>
-      <a href="{% url 'profit_report' %}">Profit</a>
-      <a href="{% url 'stock_check' %}">Stock check</a>
-      <a href="{% url 'admin:index' %}">Admin panel</a>
-    {% endif %}
-  </nav>
+  <div class="app-layout">
+    <nav class="sidebar" aria-label="Main navigation">
+      <p class="nav-heading">Counter</p>
+      <a href="{% url 'sales_entry' %}">Sales desk</a>
+      <a href="{% url 'todays_sales' %}">Today's sales</a>
+      <a href="{% url 'my_sales' %}">My sales</a>
+      <a href="{% url 'customer_balances' %}">Customer accounts</a>
+      <a href="{% url 'receive_payment' %}">Payments</a>
+      <a href="{% url 'expenses' %}">Expenses</a>
+      <a href="{% url 'shift_count' %}">Shift count</a>
+      <a href="{% url 'my_payments' %}">My payments</a>
+      {% if user.is_superuser %}
+        <div class="nav-divider"></div>
+        <p class="nav-heading">Management</p>
+        <a href="{% url 'debt_report' %}">Debt report</a>
+        <a href="{% url 'profit_report' %}">Profit</a>
+        <a href="{% url 'stock_check' %}">Stock check</a>
+        <a href="{% url 'admin:index' %}">Admin panel</a>
+      {% endif %}
+    </nav>
 
-  <main>
-    {% if messages %}
-      {% for message in messages %}
-        <div class="message {{ message.tags }}">{{ message }}</div>
-      {% endfor %}
-    {% endif %}
+    <main>
+      {% if messages %}
+        {% for message in messages %}
+          <div class="message {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
 
-    {% block content %}{% endblock %}
-  </main>
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 </body>
 </html>
