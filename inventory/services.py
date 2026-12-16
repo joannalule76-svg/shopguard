@@ -13,6 +13,8 @@ from .models import (
     InventoryItem,
     Payment,
     PaymentCorrection,
+    Quotation,
+    QuotationLine,
     Sale,
     SaleLine,
     SaleReversal,
@@ -249,6 +251,41 @@ def record_stock_count(user, kind, counts, note=""):
         for item in items
     ])
     return stock_count
+
+
+@transaction.atomic
+def create_quotation(user, basket, customer=None, customer_name=""):
+    """Save a pro forma invoice from the basket. Stock and cash are not touched."""
+    if not basket:
+        raise SaleError("Add at least one item first.")
+
+    lines = []
+    for entry in basket:
+        item = InventoryItem.objects.filter(pk=entry["item_id"], is_active=True).first()
+        if item is None:
+            raise SaleError("An item in this list is no longer available.")
+        price = Decimal(entry["price"])
+        if price < item.min_price:
+            raise SaleError(f"The price for {item.name} is below the allowed minimum.")
+        lines.append((item, entry["quantity"], price))
+
+    quotation = Quotation.objects.create(
+        created_by=user,
+        customer=customer,
+        customer_name="" if customer else (customer_name or "").strip()[:100],
+        total_amount=sum((price * quantity for _, quantity, price in lines), Decimal("0.00")),
+    )
+    QuotationLine.objects.bulk_create([
+        QuotationLine(
+            quotation=quotation,
+            item=item,
+            quantity=quantity,
+            unit_price=price,
+            line_total=price * quantity,
+        )
+        for item, quantity, price in lines
+    ])
+    return quotation
 
 
 @transaction.atomic

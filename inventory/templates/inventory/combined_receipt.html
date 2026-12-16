@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Combined receipt - {{ shop_name }}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #111827; background: #f3f4f6; margin: 0; }
+    .toolbar { max-width: 780px; margin: 16px auto 0; display: flex; gap: 10px; }
+    .toolbar button, .toolbar a { background: #2563eb; color: white; border: none; border-radius: 4px;
+                                  padding: 8px 16px; font-size: 14px; cursor: pointer; text-decoration: none; }
+    .toolbar a { background: #6b7280; }
+    .page { max-width: 780px; margin: 12px auto 24px; background: white; padding: 32px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+    .top h1 { margin: 0; font-size: 24px; }
+    .top .shop-phone { color: #4b5563; margin-top: 4px; font-size: 14px; }
+    .top .doc { text-align: right; }
+    .top .doc h2 { margin: 0; font-size: 22px; letter-spacing: 2px; }
+    .top .doc div { font-size: 14px; color: #374151; margin-top: 2px; }
+    .parties { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
+    .parties span { display: block; color: #6b7280; font-size: 12px; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+    th { background: #f9fafb; }
+    td.num, th.num { text-align: right; }
+    .totals { margin: 16px 0 0 auto; width: 320px; font-size: 14px; }
+    .totals div { display: flex; justify-content: space-between; padding: 5px 0; }
+    .totals .paid { border-top: 2px solid #111827; margin-top: 6px; padding-top: 8px; font-weight: bold; font-size: 16px; }
+    .thanks { margin-top: 32px; font-size: 14px; color: #374151; text-align: center; }
+    @media print {
+      body { background: white; }
+      .toolbar { display: none; }
+      .page { box-shadow: none; margin: 0 auto; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">Print receipt</button>
+    <a href="javascript:window.close()">Close</a>
+  </div>
+
+  <div class="page">
+    <div class="top">
+      <div>
+        <h1>{{ shop_name }}</h1>
+        {% if shop_phone %}<div class="shop-phone">Tel: {{ shop_phone }}</div>{% endif %}
+      </div>
+      <div class="doc">
+        <h2>COMBINED RECEIPT</h2>
+        <div>Printed {% now "j F Y, H:i" %}</div>
+      </div>
+    </div>
+
+    {% if reprint %}
+      <div style="border:3px solid #111827; text-align:center; font-weight:bold; font-size:20px;
+                  letter-spacing:4px; padding:6px; margin-bottom:20px;">REPRINT</div>
+    {% endif %}
+
+    <div class="parties">
+      <div><span>Customer</span><strong>{{ who }}</strong></div>
+      <div><span>Printed by</span>{{ served_by }}</div>
+    </div>
+
+    {% for block in blocks %}
+      <p><strong>Sale #{{ block.sale.pk }}</strong> · {{ block.sale.timestamp|date:"j F Y, H:i" }}</p>
+      <table>
+      <tr>
+        <th>Item</th>
+        <th class="num">Qty</th>
+        <th class="num">Price</th>
+        <th class="num">Amount</th>
+      </tr>
+      {% for line in block.lines %}
+        <tr>
+          <td>{{ line.item.name }}{% if line.is_returned %} <strong>(RETURNED)</strong>{% endif %}</td>
+          <td class="num">{{ line.quantity }}</td>
+          <td class="num">{{ line.unit_price_charged }}</td>
+          <td class="num">{{ line.line_total }}</td>
+        </tr>
+      {% endfor %}
+      </table>
+    {% endfor %}
+
+    <div class="totals">
+      <div><span>Total of these sales</span><span>{{ total }}</span></div>
+      {% if returned %}<div><span>Returned</span><span>-{{ returned }}</span></div>{% endif %}
+      <div class="paid"><span>Net total</span><span>{{ net_total }}</span></div>
+      <div><span>Paid at the time of sale</span><span>{{ paid }}</span></div>
+      {% if credit %}<div><span>Taken on credit</span><span>{{ credit }}</span></div>{% endif %}
+      {% if owed_now %}<div><span>You owe us now (all credit)</span><span>{{ owed_now }}</span></div>{% endif %}
+    </div>
+
+    <p class="thanks">Thank you for shopping with us.</p>
+  </div>
+</body>
+</html>

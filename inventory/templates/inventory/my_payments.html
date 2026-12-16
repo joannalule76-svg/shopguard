@@ -23,9 +23,7 @@
         {{ row.payment.timestamp|date:"d M Y, H:i" }} ·
         Customer: {{ row.payment.customer.name }} ·
         Amount: <strong>{{ row.payment.amount }}</strong>
-        {% if row.can_print %}
-          · <a href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a>
-        {% endif %}
+        · <a href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a>
       </p>
 
       {% if row.correction %}

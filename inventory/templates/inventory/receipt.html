@@ -54,6 +54,11 @@
       </div>
     </div>
 
+    {% if reprint %}
+      <div style="border:3px solid #111827; text-align:center; font-weight:bold; font-size:20px;
+                  letter-spacing:4px; padding:6px; margin-bottom:20px;">REPRINT</div>
+    {% endif %}
+
     <div class="parties">
       <div>
         <span>Customer</span>
@@ -74,7 +79,7 @@
       </tr>
       {% for line in lines %}
         <tr>
-          <td>{{ line.item.name }}</td>
+          <td>{{ line.item.name }}{% if line.is_returned %} <strong>(RETURNED)</strong>{% endif %}</td>
           <td class="num">{{ line.quantity }}</td>
           <td class="num">{{ line.unit_price_charged }}</td>
           <td class="num">{{ line.line_total }}</td>
@@ -83,7 +88,11 @@
     </table>
 
     <div class="totals">
-      <div class="paid"><span>Total paid</span><span>{{ sale.total_amount }}</span></div>
+      {% if returned %}
+        <div><span>Total</span><span>{{ sale.total_amount }}</span></div>
+        <div><span>Returned</span><span>-{{ returned }}</span></div>
+      {% endif %}
+      <div class="paid"><span>Total paid</span><span>{{ net_paid }}</span></div>
     </div>
 
     <p class="thanks">Thank you for shopping with us.</p>

@@ -18,6 +18,7 @@ from .models import (
     InventoryItem,
     Payment,
     PaymentCorrection,
+    Quotation,
     Sale,
     SaleReversal,
     StockCount,
@@ -25,6 +26,7 @@ from .models import (
 from .services import (
     SaleError,
     confirm_sale,
+    create_quotation,
     credit_status,
     items_to_count,
     record_expense,
@@ -114,6 +116,22 @@ def sales_entry(request):
         elif action == "clear":
             request.session["basket"] = []
             return redirect("sales_entry")
+
+        elif action == "quote":
+            # Prices on paper only. The basket stays, so it can still be sold.
+            confirm_form = ConfirmSaleForm(request.POST)
+            if confirm_form.is_valid():
+                try:
+                    quotation = create_quotation(
+                        request.user,
+                        basket,
+                        customer=confirm_form.cleaned_data["customer"],
+                        customer_name=confirm_form.cleaned_data.get("customer_name") or "",
+                    )
+                except SaleError as error:
+                    messages.error(request, str(error))
+                else:
+                    return redirect("quotation", quotation_id=quotation.pk)
 
         elif action == "confirm":
             confirm_form = ConfirmSaleForm(request.POST)
@@ -608,13 +626,10 @@ def my_payments(request):
     if end_date:
         payments = payments.filter(timestamp__date__lte=end_date)
 
-    today = timezone.localdate()
     rows = [
         {
             "payment": payment,
             "correction": current_correction(payment),
-            # A shopkeeper can open a receipt only on the day of the payment.
-            "can_print": timezone.localtime(payment.timestamp).date() == today,
         }
         for payment in payments
     ]
@@ -645,33 +660,55 @@ def request_void(request, payment_id):
     return redirect("my_payments")
 
 
+def is_reprint(timestamp):
+    """A paper printed after the day it happened is stamped REPRINT."""
+    return timezone.localtime(timestamp).date() != timezone.localdate()
+
+
+def lines_with_returns(sale):
+    """The sale's lines, marking returned ones, plus what was returned."""
+    lines = list(sale.lines.select_related("item").prefetch_related("reversals"))
+    returned = credit_cancelled = Decimal("0.00")
+    for line in lines:
+        accepted = [r for r in line.reversals.all() if r.status == SaleReversal.ACCEPTED]
+        line.is_returned = bool(accepted)
+        if accepted:
+            returned += line.line_total
+            credit_cancelled += accepted[0].credit_cancelled
+    return lines, returned, credit_cancelled
+
+
+def staff_name(user):
+    return user.get_full_name() or user.get_username()
+
+
+def get_own_sale(request, sale_id):
+    """The owner may open any sale. A shopkeeper may open only their own."""
+    sales = Sale.objects.select_related("customer", "cashier")
+    if not request.user.is_superuser:
+        sales = sales.filter(cashier=request.user)
+    return get_object_or_404(sales, pk=sale_id)
+
+
 @login_required
 def invoice(request, sale_id):
     """A printable invoice for a credit sale. Read-only."""
-    sale = get_object_or_404(
-        Sale.objects.select_related("customer", "cashier"),
-        pk=sale_id,
-    )
-
-    # The owner may open any invoice. A shopkeeper may open only their own sales from today.
-    if not request.user.is_superuser:
-        if (
-            sale.cashier_id != request.user.pk
-            or timezone.localtime(sale.timestamp).date() != timezone.localdate()
-        ):
-            raise Http404("No invoice found.")
-
+    sale = get_own_sale(request, sale_id)
     if sale.amount_on_credit <= 0 or sale.customer is None:
         raise Http404("This sale has no credit, so it has no invoice.")
 
+    lines, returned, credit_cancelled = lines_with_returns(sale)
     owed_now, _ = credit_status(sale.customer)
     return render(request, "inventory/invoice.html", {
         "sale": sale,
         "customer": sale.customer,
-        "lines": list(sale.lines.select_related("item")),
+        "lines": lines,
+        "returned": returned,
+        "credit_cancelled": credit_cancelled,
+        "reprint": is_reprint(sale.timestamp),
         "paid_now": sale.total_amount - sale.amount_on_credit,
         "owed_now": owed_now,
-        "served_by": sale.cashier.get_full_name() or sale.cashier.get_username(),
+        "served_by": staff_name(sale.cashier),
         "shop_name": settings.SHOP_NAME,
         "shop_phone": settings.SHOP_PHONE,
     })
@@ -680,32 +717,89 @@ def invoice(request, sale_id):
 @login_required
 def receipt(request, sale_id):
     """A printable receipt for a sale paid in full. Read-only."""
-    sale = get_object_or_404(
-        Sale.objects.select_related("customer", "cashier"),
-        pk=sale_id,
-    )
-
-    # The owner may open any receipt. A shopkeeper may open only their own sales from today.
-    if not request.user.is_superuser:
-        if (
-            sale.cashier_id != request.user.pk
-            or timezone.localtime(sale.timestamp).date() != timezone.localdate()
-        ):
-            raise Http404("No receipt found.")
-
+    sale = get_own_sale(request, sale_id)
     if sale.amount_on_credit > 0:
         raise Http404("This sale has credit, so it has an invoice, not a receipt.")
 
-    if sale.customer:
-        who = sale.customer.name
-    else:
-        who = sale.customer_name or "Walk-in"
-
+    lines, returned, _ = lines_with_returns(sale)
     return render(request, "inventory/receipt.html", {
         "sale": sale,
+        "who": sale.customer.name if sale.customer else sale.customer_name or "Walk-in",
+        "lines": lines,
+        "returned": returned,
+        "net_paid": sale.total_amount - returned,
+        "reprint": is_reprint(sale.timestamp),
+        "served_by": staff_name(sale.cashier),
+        "shop_name": settings.SHOP_NAME,
+        "shop_phone": settings.SHOP_PHONE,
+    })
+
+
+@login_required
+def combined_receipt(request):
+    """One paper for several ticked sales of the same customer. Read-only."""
+    ids = request.GET.getlist("sale")
+    if not ids:
+        messages.error(request, "Tick at least one sale first.")
+        return redirect("my_sales")
+    if len(ids) > 50 or not all(i.isascii() and i.isdigit() and len(i) <= 12 for i in ids):
+        messages.error(request, "Choose up to 50 sales.")
+        return redirect("my_sales")
+
+    sales = [get_own_sale(request, i) for i in sorted({int(i) for i in ids})]
+    if len({sale.customer_id for sale in sales}) > 1:
+        messages.error(
+            request,
+            "One receipt is for one customer. Tick sales of the same customer, or walk-in sales only.",
+        )
+        return redirect("my_sales")
+
+    total = returned = credit = Decimal("0.00")
+    blocks = []
+    for sale in sales:
+        lines, sale_returned, credit_cancelled = lines_with_returns(sale)
+        total += sale.total_amount
+        returned += sale_returned
+        credit += sale.amount_on_credit - credit_cancelled
+        blocks.append({"sale": sale, "lines": lines})
+
+    customer = sales[0].customer
+    if customer:
+        who = customer.name
+        owed_now, _ = credit_status(customer)
+    else:
+        names = dict.fromkeys(s.customer_name for s in sales if s.customer_name)
+        who = ", ".join(names) or "Walk-in"
+        owed_now = None
+
+    return render(request, "inventory/combined_receipt.html", {
+        "blocks": blocks,
         "who": who,
-        "lines": list(sale.lines.select_related("item")),
-        "served_by": sale.cashier.get_full_name() or sale.cashier.get_username(),
+        "total": total,
+        "returned": returned,
+        "net_total": total - returned,
+        "credit": credit,
+        "paid": total - returned - credit,
+        "owed_now": owed_now,
+        "reprint": any(is_reprint(sale.timestamp) for sale in sales),
+        "served_by": staff_name(request.user),
+        "shop_name": settings.SHOP_NAME,
+        "shop_phone": settings.SHOP_PHONE,
+    })
+
+
+@login_required
+def quotation(request, quotation_id):
+    """The printable pro forma invoice."""
+    quotations = Quotation.objects.select_related("customer", "created_by")
+    if not request.user.is_superuser:
+        quotations = quotations.filter(created_by=request.user)
+    paper = get_object_or_404(quotations, pk=quotation_id)
+    return render(request, "inventory/quotation.html", {
+        "quotation": paper,
+        "who": paper.customer.name if paper.customer else paper.customer_name or "Walk-in",
+        "lines": paper.lines.select_related("item").order_by("pk"),
+        "served_by": staff_name(paper.created_by),
         "shop_name": settings.SHOP_NAME,
         "shop_phone": settings.SHOP_PHONE,
     })
@@ -719,17 +813,14 @@ def payment_receipt(request, payment_id):
         pk=payment_id,
     )
 
-    # The owner may open any receipt. A shopkeeper may open only payments they received today.
-    if not request.user.is_superuser:
-        if (
-            payment.received_by_id != request.user.pk
-            or timezone.localtime(payment.timestamp).date() != timezone.localdate()
-        ):
-            raise Http404("No receipt found.")
+    # The owner may open any receipt. A shopkeeper may open only payments they received.
+    if not request.user.is_superuser and payment.received_by_id != request.user.pk:
+        raise Http404("No receipt found.")
 
     owed_now, _ = credit_status(payment.customer)
     return render(request, "inventory/payment_receipt.html", {
         "payment": payment,
+        "reprint": is_reprint(payment.timestamp),
         "customer": payment.customer,
         "owed_now": owed_now,
         "is_voided": payment.correction_requests.filter(

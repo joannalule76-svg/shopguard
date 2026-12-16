@@ -24,6 +24,8 @@ urlpatterns = [
     ),
     path("my-payments/", views.my_payments, name="my_payments"),
     path("my-payments/void/<int:payment_id>/", views.request_void, name="request_void"),
+    path("receipt/combined/", views.combined_receipt, name="combined_receipt"),
+    path("quotation/<int:quotation_id>/", views.quotation, name="quotation"),
     path("invoice/<int:sale_id>/", views.invoice, name="invoice"),
     path("receipt/<int:sale_id>/", views.receipt, name="receipt"),
     path("payment-receipt/<int:payment_id>/", views.payment_receipt, name="payment_receipt"),

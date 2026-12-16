@@ -12,6 +12,8 @@ from .models import (
     InventoryItem,
     Payment,
     PaymentCorrection,
+    Quotation,
+    QuotationLine,
     Sale,
     SaleLine,
     SaleReversal,
@@ -510,6 +512,33 @@ class StockCountAdmin(admin.ModelAdmin):
     @admin.display(description="Extra units")
     def extra_units(self, obj):
         return sum(line.difference for line in obj.lines.all() if line.difference > 0)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class QuotationLineInline(admin.TabularInline):
+    model = QuotationLine
+    extra = 0
+    can_delete = False
+    fields = ("item", "quantity", "unit_price", "line_total")
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Quotation)
+class QuotationAdmin(admin.ModelAdmin):
+    """Pro forma invoices, so the owner can see which were written."""
+
+    list_display = ("id", "timestamp", "created_by", "customer", "customer_name", "total_amount")
+    list_filter = ("created_by", "timestamp")
+    readonly_fields = ("created_by", "timestamp", "customer", "customer_name", "total_amount")
+    inlines = [QuotationLineInline]
 
     def has_add_permission(self, request):
         return False

@@ -325,6 +325,44 @@ class StockCountLine(models.Model):
         return f"{self.item} counted {self.counted}"
 
 
+class Quotation(models.Model):
+    """A pro forma invoice: prices on paper. No goods move and no money is received."""
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="quotations",
+    )
+    timestamp = models.DateTimeField(auto_now_add=True)
+    customer = models.ForeignKey(
+        Customer,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="quotations",
+    )
+    customer_name = models.CharField(max_length=100, blank=True, default="")
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+    def __str__(self):
+        return f"Pro forma #{self.pk}"
+
+
+class QuotationLine(models.Model):
+    quotation = models.ForeignKey(Quotation, on_delete=models.PROTECT, related_name="lines")
+    item = models.ForeignKey(
+        InventoryItem,
+        on_delete=models.PROTECT,
+        related_name="quotation_lines",
+    )
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+    line_total = models.DecimalField(max_digits=14, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.item} x{self.quantity}"
+
+
 class CreditApproval(models.Model):
     APPROVAL_DAYS = 7
 

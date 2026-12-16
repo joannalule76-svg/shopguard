@@ -92,7 +92,7 @@
 
 {% if lines %}
   <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
-    <form method="post" onsubmit="this.querySelector('[type=submit]').disabled = true;">
+    <form method="post" onsubmit="if (!event.submitter || event.submitter.value !== 'quote') { this.querySelector('[type=submit]').disabled = true; }">
       {% csrf_token %}
       <input type="hidden" name="action" value="confirm">
 
@@ -120,6 +120,9 @@
 
       <button type="submit" class="btn" style="background: #16a34a; margin-top: 12px;">
         Confirm Sale
+      </button>
+      <button type="submit" name="action" value="quote" formtarget="_blank" class="btn" style="margin-top: 12px;">
+        Pro forma invoice (no goods taken)
       </button>
     </form>
 

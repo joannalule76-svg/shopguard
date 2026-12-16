@@ -127,11 +127,11 @@ class ReceiptTests(ShopTestCase):
         self.login()
         self.assertEqual(self.client.get(self.url(sale)).status_code, 404)
 
-    def test_shopkeeper_cannot_open_yesterdays_receipt(self):
+    def test_yesterdays_receipt_is_stamped_reprint(self):
         sale = confirm_sale(self.user, self.basket(1))
         Sale.objects.filter(pk=sale.pk).update(timestamp=timezone.now() - timedelta(days=1))
         self.login()
-        self.assertEqual(self.client.get(self.url(sale)).status_code, 404)
+        self.assertContains(self.client.get(self.url(sale)), "REPRINT")
 
     def test_owner_can_open_any_receipt(self):
         sale = confirm_sale(self.other, self.basket(1))
@@ -194,10 +194,10 @@ class PaymentReceiptTests(ShopTestCase):
         self.login("other")
         self.assertEqual(self.client.get(self.url()).status_code, 404)
 
-    def test_shopkeeper_cannot_open_yesterdays_payment(self):
+    def test_yesterdays_payment_is_stamped_reprint(self):
         Payment.objects.filter(pk=self.payment.pk).update(timestamp=timezone.now() - timedelta(days=1))
         self.login()
-        self.assertEqual(self.client.get(self.url()).status_code, 404)
+        self.assertContains(self.client.get(self.url()), "REPRINT")
 
     def test_owner_can_open_any_payment_receipt(self):
         Payment.objects.filter(pk=self.payment.pk).update(timestamp=timezone.now() - timedelta(days=5))

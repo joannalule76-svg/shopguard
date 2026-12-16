@@ -20,9 +20,22 @@
   </form>
 
   {% if sale_rows %}
+    <form id="combine" method="get" action="{% url 'combined_receipt' %}" target="_blank">
+      <p>Tick sales of one customer, then <button type="submit">Print one receipt</button></p>
+    </form>
     {% for row in sale_rows %}
       <section style="background:white; margin:16px 0; padding:16px; border-radius:6px;">
-        <h3>Sale #{{ row.sale.pk }}</h3>
+        <h3>
+          <label><input type="checkbox" name="sale" value="{{ row.sale.pk }}" form="combine">
+            Sale #{{ row.sale.pk }}</label>
+        </h3>
+        <p>
+          {% if row.sale.amount_on_credit > 0 %}
+            <a href="{% url 'invoice' row.sale.pk %}" target="_blank">Print invoice</a>
+          {% else %}
+            <a href="{% url 'receipt' row.sale.pk %}" target="_blank">Print receipt</a>
+          {% endif %}
+        </p>
         <p>
           {{ row.sale.timestamp|date:"d M Y, H:i" }} ·
           Customer: {{ row.who }} ·
