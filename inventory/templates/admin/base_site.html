@@ -15,6 +15,25 @@
       --shopguard-amber: #c58d3b;
       --shopguard-amber-dark: #9a6b29;
     }
+    :root, html[data-theme="dark"] {
+      color-scheme: light;
+      --body-bg: #f5f3ed;
+      --body-fg: #242722;
+      --body-quiet-color: #77796f;
+      --body-loud-color: #242722;
+      --breadcrumbs-bg: #eeeae1;
+      --breadcrumbs-fg: #55594f;
+      --breadcrumbs-link-fg: #8d632b;
+      --link-fg: #8d632b;
+      --link-hover-color: #5d421e;
+      --hairline-color: #dedbd2;
+      --border-color: #dedbd2;
+      --darkened-bg: #f2f0e9;
+      --selected-bg: #eadfc9;
+      --selected-row: #f2f0e9;
+      --button-bg: #c58d3b;
+      --button-hover-bg: #9a6b29;
+    }
     body, #container { background: var(--shopguard-paper); color: var(--shopguard-ink); }
     #header {
       background: var(--shopguard-graphite);
@@ -53,22 +72,55 @@
     #user-tools a { color: #f4efe3; }
     #user-tools a:hover { color: #e7bd79; }
     #nav-sidebar {
-      background: var(--shopguard-graphite-soft);
-      border-right: 1px solid #494c45;
+      background: #eeeae1;
+      border-right: 1px solid var(--shopguard-line);
     }
-    #nav-sidebar a, #nav-sidebar th { color: #e8e4d9; }
+    #nav-sidebar a, #nav-sidebar th { color: var(--shopguard-ink); }
     #nav-sidebar a {
       margin: 3px 8px;
+      border: 1px solid #e1ddd3;
       border-radius: 3px;
-      background: #363a34;
+      background: #f8f6f0;
     }
     #nav-sidebar a:hover {
-      background: #4b5048;
-      color: #fffaf0;
+      background: #eadfc9;
+      color: var(--shopguard-ink);
     }
     #nav-sidebar .current-model, #nav-sidebar .current-app .section {
-      background: #4b5048;
+      background: #eadfc9;
       border-left: 3px solid var(--shopguard-amber);
+      color: var(--shopguard-ink);
+    }
+    #toolbar, #changelist .paginator, #changelist-form .actions {
+      border: 1px solid var(--shopguard-line);
+      background: #f1eee5;
+      color: var(--shopguard-ink);
+    }
+    #toolbar input[type=search], #toolbar input[type=text] {
+      background: #fff;
+      color: var(--shopguard-ink);
+      border: 1px solid #c9c6bc;
+    }
+    #toolbar input[type=submit] {
+      background: var(--shopguard-amber);
+      color: #fff;
+      border: 1px solid var(--shopguard-amber-dark);
+    }
+    #changelist-filter {
+      background: var(--shopguard-panel);
+      color: var(--shopguard-ink);
+      border-left: 1px solid var(--shopguard-line);
+    }
+    #changelist-filter h2, #changelist-filter h3 {
+      background: #e8e3d8;
+      color: var(--shopguard-ink);
+    }
+    #changelist-filter li, #changelist-filter a {
+      color: #765326;
+    }
+    #changelist-filter li.selected a {
+      color: var(--shopguard-ink);
+      font-weight: 700;
     }
     #breadcrumbs, .breadcrumbs {
       background: #eeeae1;
