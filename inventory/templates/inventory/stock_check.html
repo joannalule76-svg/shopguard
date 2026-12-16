@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Stock Check | ShopGuard{% endblock %}
 
 {% block content %}
@@ -20,8 +21,8 @@
 
 {% if compared %}
   <p><strong>{{ now|date:"d M Y, H:i" }}</strong> · Items counted: {{ counted }} ·
-     <span class="short">Missing: {{ missing }} units (cost {{ missing_value }})</span> ·
-     <span class="over">Extra: {{ extra }} units (cost {{ extra_value }})</span></p>
+     <span class="short">Missing: {{ missing }} units (cost {{ missing_value|money0 }})</span> ·
+     <span class="over">Extra: {{ extra }} units (cost {{ extra_value|money0 }})</span></p>
 {% endif %}
 
 <form method="post">
@@ -37,8 +38,8 @@
         <td>
           {% if row.bad %}<span class="short">Type a whole number</span>
           {% elif row.difference is None %}
-          {% elif row.difference < 0 %}<span class="short">{{ row.difference }} missing (cost {{ row.value }})</span>
-          {% elif row.difference > 0 %}<span class="over">+{{ row.difference }} extra (cost {{ row.value }})</span>
+          {% elif row.difference < 0 %}<span class="short">{{ row.difference }} missing (cost {{ row.value|money0 }})</span>
+          {% elif row.difference > 0 %}<span class="over">+{{ row.difference }} extra (cost {{ row.value|money0 }})</span>
           {% else %}Matches
           {% endif %}
         </td>

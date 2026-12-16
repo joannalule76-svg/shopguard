@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    #content-main table { border-collapse: collapse !important; border: 1px solid #9ca3af !important; }
+    #content-main table th,
+    #content-main table td { border: 1px solid #9ca3af !important; }
+    #result_list { border-collapse: collapse !important; }
+    #result_list th,
+    #result_list td { border: 1px solid #9ca3af !important; }
+  </style>
+{% endblock %}

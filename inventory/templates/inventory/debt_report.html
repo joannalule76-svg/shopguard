@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Debt Report | ShopGuard{% endblock %}
 
 {% block content %}
@@ -15,15 +16,15 @@
   <a href="{% url 'debt_report' %}">Everyone who owes</a> ·
   <a href="{% url 'debt_report' %}?show=overdue">Overdue only</a>
 </p>
-<p>Total owed: <strong>{{ total_owed }}</strong> · Overdue: <strong class="late">{{ total_overdue }}</strong></p>
+<p>Total owed: <strong>{{ total_owed|money0 }}</strong> · Overdue: <strong class="late">{{ total_overdue|money0 }}</strong></p>
 
 {% for row in rows %}
   <div class="card">
     <h3>{{ row.customer.name }} {% if row.customer.phone %}· {{ row.customer.phone }}{% endif %}</h3>
     <p>
-      Owes <strong>{{ row.owed }}</strong>
+      Owes <strong>{{ row.owed|money0 }}</strong>
       {% if row.days_late %}
-        · <span class="late">{{ row.overdue }} overdue, {{ row.days_late }} day{{ row.days_late|pluralize }} late</span>
+        · <span class="late">{{ row.overdue|money0 }} overdue, {{ row.days_late }} day{{ row.days_late|pluralize }} late</span>
       {% elif row.due_date %}
         · due {{ row.due_date|date:"d M Y" }}
       {% endif %}

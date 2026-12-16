@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Daily Sales Entry{% endblock %}
 
 {% block content %}
@@ -72,8 +73,8 @@
       <tr>
         <td>{{ line.item.sku }} - {{ line.item.name }}</td>
         <td>{{ line.quantity }}</td>
-        <td>{{ line.price }}</td>
-        <td>{{ line.line_total }}</td>
+        <td>{{ line.price|money0 }}</td>
+        <td>{{ line.line_total|money0 }}</td>
         <td>
           <form method="post" class="inline">
             {% csrf_token %}
@@ -88,7 +89,7 @@
     {% endfor %}
   </table>
 
-  <div class="total">Total: {{ total }}</div>
+  <div class="total">Total: {{ total|money0 }}</div>
 
 {% if lines %}
   <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">

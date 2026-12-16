@@ -1,3 +1,4 @@
+{% load money_tags %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -20,8 +21,8 @@
     .top .doc div { font-size: 14px; color: #374151; margin-top: 2px; }
     .parties { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
     .parties span { display: block; color: #6b7280; font-size: 12px; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+    table { width: 100%; border-collapse: collapse; border: 1px solid #9ca3af; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border: 1px solid #9ca3af; }
     th { background: #f9fafb; }
     td.num, th.num { text-align: right; }
     .totals { margin: 16px 0 0 auto; width: 320px; font-size: 14px; }
@@ -33,6 +34,9 @@
       .toolbar { display: none; }
       .page { box-shadow: none; margin: 0 auto; padding: 0; max-width: none; }
     }
+    .signature-area { display: flex; gap: 36px; margin-top: 42px; page-break-inside: avoid; }
+    .signature-area > div { flex: 1; text-align: center; font-size: 12px; color: #374151; }
+    .signature-line { display: block; border-top: 1px solid #111827; margin-bottom: 8px; height: 1px; }
   </style>
 </head>
 <body>
@@ -75,14 +79,18 @@
         <tr>
           <td>{{ line.item.name }}</td>
           <td class="num">{{ line.quantity }}</td>
-          <td class="num">{{ line.unit_price }}</td>
-          <td class="num">{{ line.line_total }}</td>
+          <td class="num">{{ line.unit_price|money0 }}</td>
+          <td class="num">{{ line.line_total|money0 }}</td>
         </tr>
       {% endfor %}
     </table>
 
     <div class="totals">
-      <div class="paid"><span>Total</span><span>{{ quotation.total_amount }}</span></div>
+      <div class="paid"><span>Total</span><span>{{ quotation.total_amount|money0 }}</span></div>
+    </div>
+    <div class="signature-area">
+      <div><span class="signature-line"></span><span>Customer signature</span></div>
+      <div><span class="signature-line"></span><span>Owner / authorized representative</span></div>
     </div>
 
     <p class="thanks">Prices and stock may change. Goods are not reserved.</p>

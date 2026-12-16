@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Customer Balances{% endblock %}
 
 {% block content %}
@@ -21,8 +22,8 @@
 
 <div class="card">
   <div class="summary">
-    <div><span>Total owed</span><strong>{{ total_owed }}</strong></div>
-    <div><span>Overdue</span><strong class="{% if total_overdue %}overdue{% endif %}">{{ total_overdue }}</strong></div>
+    <div><span>Total owed</span><strong>{{ total_owed|money0 }}</strong></div>
+    <div><span>Overdue</span><strong class="{% if total_overdue %}overdue{% endif %}">{{ total_overdue|money0 }}</strong></div>
   </div>
 
   <table>
@@ -38,9 +39,9 @@
       <tr>
         <td>{{ row.customer.name }}</td>
         <td>{{ row.customer.phone|default:"-" }}</td>
-        <td class="num">{{ row.owed }}</td>
-        <td class="num {% if row.overdue %}overdue{% endif %}">{{ row.overdue }}</td>
-        <td class="num">{{ row.available }}</td>
+        <td class="num">{{ row.owed|money0 }}</td>
+        <td class="num {% if row.overdue %}overdue{% endif %}">{{ row.overdue|money0 }}</td>
+        <td class="num">{{ row.available|money0 }}</td>
         <td>
           {% if row.owed > 0 %}
             <a class="btn-small" href="{% url 'receive_payment' %}?customer={{ row.customer.pk }}">Receive payment</a>

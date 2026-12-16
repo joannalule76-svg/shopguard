@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}My Sales | ShopGuard{% endblock %}
 
 {% block content %}
@@ -39,16 +40,16 @@
         <p>
           {{ row.sale.timestamp|date:"d M Y, H:i" }} ·
           Customer: {{ row.who }} ·
-          Total: {{ row.sale.total_amount }} ·
-          Credit: {{ row.sale.amount_on_credit }}
+          Total: {{ row.sale.total_amount|money0 }} ·
+          Credit: {{ row.sale.amount_on_credit|money0 }}
         </p>
 
         {% for item_row in row.line_rows %}
           <div style="border-top:1px solid #ddd; padding:12px 0;">
             <strong>{{ item_row.line.item.name }}</strong>
             — quantity {{ item_row.line.quantity }},
-            unit price {{ item_row.line.unit_price_charged }},
-            line total {{ item_row.line.line_total }}
+            unit price {{ item_row.line.unit_price_charged|money0 }},
+            line total {{ item_row.line.line_total|money0 }}
 
             {% if item_row.live_reversal %}
               <p>

@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Expenses | ShopGuard{% endblock %}
 
 {% block content %}
@@ -31,12 +32,12 @@
       <tr>
         <td>{{ expense.timestamp|time:"H:i" }}</td>
         <td>{{ expense.reason }}{% if expense.voided_at %} <strong>(VOIDED)</strong>{% endif %}</td>
-        <td class="num">{{ expense.amount }}</td>
+        <td class="num">{{ expense.amount|money0 }}</td>
       </tr>
     {% empty %}
       <tr><td colspan="3">No expenses recorded today.</td></tr>
     {% endfor %}
   </table>
-  <p><strong>Total: {{ total }}</strong></p>
+  <p><strong>Total: {{ total|money0 }}</strong></p>
 </div>
 {% endblock %}

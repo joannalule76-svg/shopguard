@@ -1,5 +1,6 @@
 {% extends "inventory/base.html" %}
 
+{% load money_tags %}
 {% block title %}Today's Sales{% endblock %}
 
 {% block content %}
@@ -14,7 +15,12 @@
   .summary div strong { font-size: 22px; }
   .muted { color: #6b7280; font-size: 13px; }
   .credit { color: #b45309; font-weight: bold; }
-  .items { margin: 0; padding-left: 18px; }
+  .sale-table { min-width: 980px; }
+  .table-scroll { overflow-x: auto; }
+  .item-table { width: 100%; min-width: 360px; font-size: 13px; }
+  .item-table th { background: #f3f4f6; white-space: nowrap; }
+  .item-table th, .item-table td { padding: 5px 7px; }
+  .item-table td.num, .item-table th.num { text-align: right; white-space: nowrap; }
   .btn-small { background: #2563eb; color: white; text-decoration: none;
                padding: 4px 10px; border-radius: 4px; font-size: 13px; }
   .reversed { color: #b91c1c; font-weight: bold; }
@@ -25,12 +31,13 @@
 
 <div class="card">
   <h3>Sales</h3>
-  <table>
+  <div class="table-scroll">
+  <table class="sale-table">
     <tr>
       <th>Time</th>
       <th>Sale</th>
       <th>Customer</th>
-      <th>Items</th>
+      <th>Sale items</th>
       <th class="num">Total after reversals</th>
       <th class="num">Paid now</th>
       <th class="num">Credit after reversals</th>
@@ -42,25 +49,42 @@
         <td>#{{ row.sale.pk }}</td>
         <td>{{ row.who }}</td>
         <td>
-          <ul class="items">
-            {% for item_row in row.lines %}
-              <li>
-                {{ item_row.line.item.name }} &times; {{ item_row.line.quantity }}
-                @ {{ item_row.line.unit_price_charged }}
-                {% if item_row.is_reversed %}
-                  <span class="reversed">REVERSED</span>
-                {% elif item_row.reversal.status == "pending" %}
-                  <span class="pending">REVERSAL PENDING</span>
-                {% elif item_row.reversal.status == "rejected" %}
-                  <span class="muted">Reversal rejected</span>
-                {% endif %}
-              </li>
-            {% endfor %}
-          </ul>
+          <table class="item-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="num">Quantity</th>
+                <th class="num">Unit price</th>
+                <th class="num">Line total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item_row in row.lines %}
+                <tr>
+                  <td>{{ item_row.line.item.name }}</td>
+                  <td class="num">{{ item_row.line.quantity }}</td>
+                  <td class="num">{{ item_row.line.unit_price_charged|money0 }}</td>
+                  <td class="num">{{ item_row.line.line_total|money0 }}</td>
+                  <td>
+                    {% if item_row.is_reversed %}
+                      <span class="reversed">REVERSED</span>
+                    {% elif item_row.reversal.status == "pending" %}
+                      <span class="pending">REVERSAL PENDING</span>
+                    {% elif item_row.reversal.status == "rejected" %}
+                      <span class="muted">Reversal rejected</span>
+                    {% else %}
+                      <span class="muted">Active</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
         </td>
-        <td class="num">{{ row.net_total }}</td>
-        <td class="num">{{ row.paid_now }}</td>
-        <td class="num {% if row.net_credit %}credit{% endif %}">{{ row.net_credit }}</td>
+        <td class="num">{{ row.net_total|money0 }}</td>
+        <td class="num">{{ row.paid_now|money0 }}</td>
+        <td class="num {% if row.net_credit %}credit{% endif %}">{{ row.net_credit|money0 }}</td>
         <td>
           {% if row.sale.amount_on_credit > 0 %}
             <a class="btn-small" href="{% url 'invoice' row.sale.pk %}" target="_blank">Invoice</a>
@@ -73,6 +97,7 @@
       <tr><td colspan="8">You have not recorded any sales today.</td></tr>
     {% endfor %}
   </table>
+</div>
 </div>
 
 <div class="card">
@@ -98,8 +123,8 @@
             <span class="muted">Void rejected</span>
           {% endif %}
         </td>
-        <td class="num">{{ row.payment.amount }}</td>
-        <td class="num">{{ row.owed_now }}</td>
+        <td class="num">{{ row.payment.amount|money0 }}</td>
+        <td class="num">{{ row.owed_now|money0 }}</td>
         <td><a class="btn-small" href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a></td>
       </tr>
     {% empty %}
@@ -123,8 +148,8 @@
         <td>#{{ row.sale.pk }}</td>
         <td>{{ row.line.item.name }} &times; {{ row.line.quantity }}</td>
         <td>{{ row.reversal.reason }}</td>
-        <td class="num">{{ row.reversal.cash_refunded }}</td>
-        <td class="num">{{ row.reversal.credit_cancelled }}</td>
+        <td class="num">{{ row.reversal.cash_refunded|money0 }}</td>
+        <td class="num">{{ row.reversal.credit_cancelled|money0 }}</td>
       </tr>
     {% empty %}
       <tr><td colspan="5">No reversals were approved today.</td></tr>
@@ -135,15 +160,15 @@
 <div class="card">
   <h3>Your totals for today</h3>
   <div class="summary">
-    <div><span>Sales after accepted reversals</span><strong>{{ sales_value }}</strong></div>
-    <div><span>Cash from sales before refunds</span><strong>{{ cash_from_sales }}</strong></div>
-    <div><span>Cash refunds approved today</span><strong>{{ reversal_cash_refunded }}</strong></div>
-    <div><span>Repayments received</span><strong>{{ repayments }}</strong></div>
-    <div><span>Payments voided today</span><strong>{{ voided_payments }}</strong></div>
-    <div><span>Expenses</span><strong>{{ net_expenses }}</strong></div>
-    <div><span>Net cash in</span><strong>{{ total_cash_in }}</strong></div>
-    <div><span>Credit given on today's sales</span><strong>{{ credit_given }}</strong></div>
-    <div><span>Credit cancelled today</span><strong>{{ reversal_credit_cancelled }}</strong></div>
+    <div><span>Sales after accepted reversals</span><strong>{{ sales_value|money0 }}</strong></div>
+    <div><span>Cash from sales before refunds</span><strong>{{ cash_from_sales|money0 }}</strong></div>
+    <div><span>Cash refunds approved today</span><strong>{{ reversal_cash_refunded|money0 }}</strong></div>
+    <div><span>Repayments received</span><strong>{{ repayments|money0 }}</strong></div>
+    <div><span>Payments voided today</span><strong>{{ voided_payments|money0 }}</strong></div>
+    <div><span>Expenses</span><strong>{{ net_expenses|money0 }}</strong></div>
+    <div><span>Net cash in</span><strong>{{ total_cash_in|money0 }}</strong></div>
+    <div><span>Credit given on today's sales</span><strong>{{ credit_given|money0 }}</strong></div>
+    <div><span>Credit cancelled today</span><strong>{{ reversal_credit_cancelled|money0 }}</strong></div>
   </div>
 </div>
 {% endblock %}
