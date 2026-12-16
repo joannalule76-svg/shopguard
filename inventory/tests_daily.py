@@ -74,7 +74,10 @@ class DailyBalanceItemsTests(ShopTestCase):
         confirm_sale(self.user, self.basket(2), customer_name="Keep")
         gone = confirm_sale(self.user, self.sugar_basket(4), customer_name="Undone")
         line = SaleLine.objects.get(sale=gone)
-        SaleReversal.objects.create(sale_line=line, reversed_by=self.owner, reason="Customer returned")
+        SaleReversal.objects.create(
+            sale_line=line, reversed_by=self.owner, reason="Customer returned",
+            status=SaleReversal.ACCEPTED,
+        )
         html = self.page().content.decode()
         summary = html[html.index("Items sold, grouped"):html.index("Every sale, line by line")]
         self.assertNotIn("Sugar", summary)

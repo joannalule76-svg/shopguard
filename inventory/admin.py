@@ -10,6 +10,7 @@ from .models import (
     DailyBalance,
     InventoryItem,
     Payment,
+    PaymentCorrection,
     Sale,
     SaleLine,
     SaleReversal,
@@ -17,9 +18,11 @@ from .models import (
 )
 from .services import (
     SaleError,
+    accept_payment_correction,
     accept_sale_reversal,
     apply_stock_movement,
     check_stock_movement,
+    reject_payment_correction,
     reject_sale_reversal,
 )
 
@@ -39,6 +42,8 @@ class InventoryItemAdmin(admin.ModelAdmin):
 
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
+    # Adds the "Debt report" button at the top of the customer list.
+    change_list_template = "inventory/customer_changelist.html"
     list_display = ("name", "phone", "credit_limit", "credit_days", "is_active")
     search_fields = ("name", "phone")
     list_filter = ("is_active",)
@@ -127,15 +132,6 @@ class DailyBalanceAdmin(admin.ModelAdmin):
     @admin.display(description="Items sold, grouped")
     def items_sold_summary(self, obj):
         """One row per item: how much of it was sold on this day."""
-        rows = list(
-            SaleLine.objects.filter(
-                sale__timestamp__date=obj.date,
-                reversals__status=SaleReversal.ACCEPTED,
-            )
-            .values("item__sku", "item__name")
-            .annotate(qty=Sum("quantity"), value=Sum("line_total"))
-            .order_by("item__name")
-        )
         # Lines with accepted reversals should not count as sold.
         accepted_line_ids = SaleReversal.objects.filter(
             status=SaleReversal.ACCEPTED,
@@ -342,10 +338,78 @@ class SaleReversalAdmin(admin.ModelAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(admin.ModelAdmin):
-    list_display = ("id", "customer", "amount", "received_by", "timestamp")
+    list_display = ("id", "customer", "amount", "received_by", "timestamp", "voided")
     list_filter = ("received_by", "timestamp")
     search_fields = ("customer__name",)
     readonly_fields = ("customer", "amount", "received_by", "timestamp")
+
+    @admin.display(boolean=True, description="Voided")
+    def voided(self, obj):
+        return obj.correction_requests.filter(status=PaymentCorrection.ACCEPTED).exists()
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PaymentCorrection)
+class PaymentCorrectionAdmin(admin.ModelAdmin):
+    """The owner's Accept / Reject screen for payment voids."""
+
+    list_display = (
+        "id",
+        "payment",
+        "requested_by",
+        "reason",
+        "timestamp",
+        "status",
+        "decided_by",
+        "decided_at",
+        "amount_reversed",
+    )
+    list_filter = ("status", "requested_by", "timestamp")
+    search_fields = ("reason", "payment__customer__name")
+    readonly_fields = (
+        "payment",
+        "requested_by",
+        "reason",
+        "timestamp",
+        "status",
+        "decided_by",
+        "decided_at",
+        "amount_reversed",
+    )
+    actions = ("accept_selected", "reject_selected")
+
+    def _decide(self, request, queryset, decide, done_word):
+        count = 0
+        for correction in queryset:
+            try:
+                decide(request.user, correction.pk)
+            except SaleError as error:
+                self.message_user(
+                    request,
+                    f"Request #{correction.pk}: {error}",
+                    level=messages.ERROR,
+                )
+            else:
+                count += 1
+        if count:
+            self.message_user(
+                request,
+                f"{done_word} {count} void request(s).",
+                level=messages.SUCCESS,
+            )
+
+    @admin.action(description="Accept selected void requests")
+    def accept_selected(self, request, queryset):
+        self._decide(request, queryset, accept_payment_correction, "Accepted")
+
+    @admin.action(description="Reject selected void requests")
+    def reject_selected(self, request, queryset):
+        self._decide(request, queryset, reject_payment_correction, "Rejected")
 
     def has_add_permission(self, request):
         return False

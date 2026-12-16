@@ -1,0 +1,59 @@
+{% extends "inventory/base.html" %}
+
+{% block title %}My Payments | ShopGuard{% endblock %}
+
+{% block content %}
+  <h2>My payments</h2>
+  <p>
+    Payments you received, newest first. If one is wrong, ask the owner to void it.
+    After the owner accepts, enter the correct amount under Receive payment.
+  </p>
+
+  <form method="get">
+    <label>From: <input type="date" name="start" value="{{ start_date|date:'Y-m-d' }}"></label>
+    <label>To: <input type="date" name="end" value="{{ end_date|date:'Y-m-d' }}"></label>
+    <button type="submit">Filter</button>
+    <a href="{% url 'my_payments' %}">Clear dates</a>
+  </form>
+
+  {% for row in rows %}
+    <section style="background:white; margin:16px 0; padding:16px; border-radius:6px;">
+      <h3>Payment #{{ row.payment.pk }}</h3>
+      <p>
+        {{ row.payment.timestamp|date:"d M Y, H:i" }} ·
+        Customer: {{ row.payment.customer.name }} ·
+        Amount: <strong>{{ row.payment.amount }}</strong>
+        {% if row.can_print %}
+          · <a href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a>
+        {% endif %}
+      </p>
+
+      {% if row.correction %}
+        <p>
+          Void request: <strong>{{ row.correction.get_status_display }}</strong>
+          — {{ row.correction.reason }}
+        </p>
+      {% endif %}
+
+      {% if row.correction.status == "accepted" %}
+        <p>
+          This payment is voided.
+          <a href="{% url 'receive_payment' %}?customer={{ row.payment.customer.pk }}"
+             style="display:inline-block; background:#2563eb; color:white; padding:8px 16px;
+                    border-radius:4px; text-decoration:none;">Enter the correct payment</a>
+        </p>
+      {% endif %}
+
+      {% if not row.correction or row.correction.status == "rejected" %}
+        <form method="post" action="{% url 'request_void' row.payment.pk %}">
+          {% csrf_token %}
+          <label for="reason-{{ row.payment.pk }}">Reason for voiding</label><br>
+          <textarea id="reason-{{ row.payment.pk }}" name="reason" maxlength="100" rows="2" required></textarea><br>
+          <button type="submit">Ask to void</button>
+        </form>
+      {% endif %}
+    </section>
+  {% empty %}
+    <p>No payments found for those dates.</p>
+  {% endfor %}
+{% endblock %}

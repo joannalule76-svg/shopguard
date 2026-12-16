@@ -88,7 +88,16 @@
     {% for row in payment_rows %}
       <tr>
         <td>{{ row.payment.timestamp|time:"H:i" }}</td>
-        <td>{{ row.who }}</td>
+        <td>
+          {{ row.who }}
+          {% if row.correction.status == "accepted" %}
+            <span class="reversed">VOIDED</span>
+          {% elif row.correction.status == "pending" %}
+            <span class="pending">VOID PENDING</span>
+          {% elif row.correction.status == "rejected" %}
+            <span class="muted">Void rejected</span>
+          {% endif %}
+        </td>
         <td class="num">{{ row.payment.amount }}</td>
         <td class="num">{{ row.owed_now }}</td>
         <td><a class="btn-small" href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a></td>
@@ -130,6 +139,7 @@
     <div><span>Cash from sales before refunds</span><strong>{{ cash_from_sales }}</strong></div>
     <div><span>Cash refunds approved today</span><strong>{{ reversal_cash_refunded }}</strong></div>
     <div><span>Repayments received</span><strong>{{ repayments }}</strong></div>
+    <div><span>Payments voided today</span><strong>{{ voided_payments }}</strong></div>
     <div><span>Net cash in</span><strong>{{ total_cash_in }}</strong></div>
     <div><span>Credit given on today's sales</span><strong>{{ credit_given }}</strong></div>
     <div><span>Credit cancelled today</span><strong>{{ reversal_credit_cancelled }}</strong></div>

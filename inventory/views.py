@@ -3,6 +3,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db.models import Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -10,13 +12,22 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import AddToBasketForm, ConfirmSaleForm, PaymentForm
-from .models import Customer, InventoryItem, Payment, Sale, SaleReversal
+from .models import (
+    Customer,
+    InventoryItem,
+    Payment,
+    PaymentCorrection,
+    Sale,
+    SaleReversal,
+)
 from .services import (
     SaleError,
     confirm_sale,
     credit_status,
     record_payment,
+    request_payment_correction,
     request_sale_reversal,
+    unpaid_credit_sales,
 )
 
 
@@ -26,6 +37,15 @@ def home(request):
     if request.user.is_superuser:
         return redirect("admin:index")
     return redirect("sales_entry")
+
+
+def current_correction(payment):
+    """The void request that matters for a payment: pending or accepted, else the latest rejected."""
+    requests = sorted(payment.correction_requests.all(), key=lambda c: c.pk)
+    for correction in requests:
+        if correction.status != PaymentCorrection.REJECTED:
+            return correction
+    return requests[-1] if requests else None
 
 
 def build_lines(basket):
@@ -172,6 +192,68 @@ def customer_balances(request):
     })
 
 
+def money(amount):
+    """5000.00 becomes 'UGX 5,000' for messages sent to customers."""
+    if amount == amount.to_integral_value():
+        return f"UGX {amount:,.0f}"
+    return f"UGX {amount:,.2f}"
+
+
+def reminder_message(customer, owed, overdue, oldest_due):
+    """The text the owner copies into SMS or WhatsApp."""
+    lines = [f"Hello {customer.name}, this is a reminder from {settings.SHOP_NAME}."]
+    lines.append(f"You owe us {money(owed)}.")
+    if overdue > 0:
+        lines.append(f"{money(overdue)} is overdue, the oldest since {oldest_due:%d %b %Y}. Please pay soon.")
+    elif oldest_due:
+        lines.append(f"Please pay by {oldest_due:%d %b %Y}.")
+    if settings.SHOP_PHONE:
+        lines.append(f"Call us on {settings.SHOP_PHONE}.")
+    lines.append("Thank you.")
+    return " ".join(lines)
+
+
+@login_required
+def debt_report(request):
+    """Owner only: who owes what, who is overdue, and a reminder for each."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    today = timezone.localdate()
+    only_overdue = request.GET.get("show") == "overdue"
+    rows = []
+    for customer in Customer.objects.order_by("name"):
+        unpaid = unpaid_credit_sales(customer)
+        if not unpaid:
+            continue
+        owed = sum((amount for _, amount in unpaid), Decimal("0.00"))
+        late = [(s, a) for s, a in unpaid if s.due_date and s.due_date < today]
+        overdue = sum((amount for _, amount in late), Decimal("0.00"))
+        if only_overdue and not overdue:
+            continue
+
+        # For late customers show the oldest late date, otherwise the next date due.
+        dates = [s.due_date for s, _ in (late or unpaid) if s.due_date]
+        oldest_due = min(dates) if dates else None
+        rows.append({
+            "customer": customer,
+            "owed": owed,
+            "overdue": overdue,
+            "due_date": oldest_due,
+            "days_late": (today - oldest_due).days if late else 0,
+            "message": reminder_message(customer, owed, overdue, oldest_due),
+        })
+
+    # The longest overdue first, then the biggest debts.
+    rows.sort(key=lambda row: (row["days_late"], row["owed"]), reverse=True)
+    return render(request, "inventory/debt_report.html", {
+        "rows": rows,
+        "only_overdue": only_overdue,
+        "total_owed": sum((row["owed"] for row in rows), Decimal("0.00")),
+        "total_overdue": sum((row["overdue"] for row in rows), Decimal("0.00")),
+    })
+
+
 @login_required
 def todays_sales(request):
     """Show the logged-in shopkeeper's sales, payments and approved reversals for today."""
@@ -186,7 +268,17 @@ def todays_sales(request):
     payments = (
         Payment.objects.filter(received_by=request.user, timestamp__date=today)
         .select_related("customer")
+        .prefetch_related("correction_requests")
         .order_by("-timestamp")
+    )
+    voided_payments = (
+        PaymentCorrection.objects.filter(
+            payment__received_by=request.user,
+            status=PaymentCorrection.ACCEPTED,
+            decided_at__date=today,
+        )
+        .aggregate(t=Sum("amount_reversed"))["t"]
+        or Decimal("0.00")
     )
     reversals = (
         SaleReversal.objects.filter(
@@ -278,6 +370,7 @@ def todays_sales(request):
             "payment": payment,
             "who": payment.customer.name,
             "owed_now": owed_now,
+            "correction": current_correction(payment),
         })
 
     reversal_rows = []
@@ -292,7 +385,9 @@ def todays_sales(request):
             "line": reversal.sale_line,
         })
 
-    total_cash_in = cash_from_sales + repayments - reversal_cash_refunded
+    total_cash_in = (
+        cash_from_sales + repayments - reversal_cash_refunded - voided_payments
+    )
 
     return render(request, "inventory/todays_sales.html", {
         "today": today,
@@ -302,6 +397,7 @@ def todays_sales(request):
         "sales_value": sales_value,
         "cash_from_sales": cash_from_sales,
         "repayments": repayments,
+        "voided_payments": voided_payments,
         "reversal_cash_refunded": reversal_cash_refunded,
         "reversal_credit_cancelled": reversal_credit_cancelled,
         "total_cash_in": total_cash_in,
@@ -398,6 +494,71 @@ def request_reversal(request, sale_line_id):
 
 
 @login_required
+def my_payments(request):
+    """All payments received by the logged-in shopkeeper, with optional date filters."""
+    start_text = request.GET.get("start", "").strip()
+    end_text = request.GET.get("end", "").strip()
+    start_date = parse_date(start_text) if start_text else None
+    end_date = parse_date(end_text) if end_text else None
+
+    if start_text and start_date is None:
+        messages.error(request, "The start date is invalid.")
+    if end_text and end_date is None:
+        messages.error(request, "The end date is invalid.")
+    if start_date and end_date and start_date > end_date:
+        messages.error(request, "The start date must be on or before the end date.")
+        start_date = None
+        end_date = None
+
+    payments = (
+        Payment.objects.filter(received_by=request.user)
+        .select_related("customer")
+        .prefetch_related("correction_requests")
+        .order_by("-timestamp", "-pk")
+    )
+    if start_date:
+        payments = payments.filter(timestamp__date__gte=start_date)
+    if end_date:
+        payments = payments.filter(timestamp__date__lte=end_date)
+
+    today = timezone.localdate()
+    rows = [
+        {
+            "payment": payment,
+            "correction": current_correction(payment),
+            # A shopkeeper can open a receipt only on the day of the payment.
+            "can_print": timezone.localtime(payment.timestamp).date() == today,
+        }
+        for payment in payments
+    ]
+    return render(request, "inventory/my_payments.html", {
+        "rows": rows,
+        "start_date": start_date,
+        "end_date": end_date,
+    })
+
+
+@login_required
+@require_POST
+def request_void(request, payment_id):
+    """Send the owner a request to void one of the shopkeeper's payments."""
+    try:
+        correction = request_payment_correction(
+            request.user,
+            payment_id,
+            request.POST.get("reason", ""),
+        )
+    except SaleError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(
+            request,
+            f"Void request for payment #{correction.payment_id} sent to the owner.",
+        )
+    return redirect("my_payments")
+
+
+@login_required
 def invoice(request, sale_id):
     """A printable invoice for a credit sale. Read-only."""
     sale = get_object_or_404(
@@ -484,6 +645,9 @@ def payment_receipt(request, payment_id):
         "payment": payment,
         "customer": payment.customer,
         "owed_now": owed_now,
+        "is_voided": payment.correction_requests.filter(
+            status=PaymentCorrection.ACCEPTED
+        ).exists(),
         "received_by": payment.received_by.get_full_name()
         or payment.received_by.get_username(),
         "shop_name": settings.SHOP_NAME,

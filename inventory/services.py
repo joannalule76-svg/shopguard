@@ -11,6 +11,7 @@ from .models import (
     DailyBalance,
     InventoryItem,
     Payment,
+    PaymentCorrection,
     Sale,
     SaleLine,
     SaleReversal,
@@ -54,28 +55,30 @@ def _customer_credit_sales(customer):
     ]
 
 
+def _payments_total(customer_id):
+    """Money the customer has really paid. Payments the owner voided do not count."""
+    return (
+        Payment.objects.filter(customer_id=customer_id)
+        .exclude(correction_requests__status=PaymentCorrection.ACCEPTED)
+        .aggregate(t=Sum("amount"))["t"]
+        or Decimal("0.00")
+    )
+
+
 def customer_balance(customer):
     """What the customer owes after payments and accepted reversal adjustments."""
     credit = sum(
         (credit_amount for _, credit_amount in _customer_credit_sales(customer)),
         Decimal("0.00"),
     )
-    paid = (
-        Payment.objects.filter(customer=customer)
-        .aggregate(t=Sum("amount"))["t"]
-        or Decimal("0.00")
-    )
+    paid = _payments_total(customer.pk)
     return credit - paid
 
 
 def credit_status(customer):
     """Return (balance, overdue), counting payments against the oldest credit sales first."""
     today = timezone.localdate()
-    paid = (
-        Payment.objects.filter(customer=customer)
-        .aggregate(t=Sum("amount"))["t"]
-        or Decimal("0.00")
-    )
+    paid = _payments_total(customer.pk)
     balance = Decimal("0.00")
     overdue = Decimal("0.00")
 
@@ -90,16 +93,24 @@ def credit_status(customer):
     return balance, overdue
 
 
+def unpaid_credit_sales(customer):
+    """Each sale still owing money, oldest first. Payments clear the oldest sales first."""
+    paid = _payments_total(customer.pk)
+    unpaid = []
+    for sale, credit_amount in _customer_credit_sales(customer):
+        covered = min(paid, credit_amount)
+        paid -= covered
+        if credit_amount - covered > 0:
+            unpaid.append((sale, credit_amount - covered))
+    return unpaid
+
+
 def _sale_credit_outstanding(sale):
     """Return the amount still owed on one sale after payments and reversals."""
     if sale.customer_id is None:
         return Decimal("0.00")
 
-    paid = (
-        Payment.objects.filter(customer_id=sale.customer_id)
-        .aggregate(t=Sum("amount"))["t"]
-        or Decimal("0.00")
-    )
+    paid = _payments_total(sale.customer_id)
 
     for customer_sale, credit_amount in _customer_credit_sales(sale.customer):
         covered = min(paid, credit_amount)
@@ -276,6 +287,83 @@ def reject_sale_reversal(owner, reversal_id):
     reversal.decided_at = timezone.now()
     reversal.save(update_fields=["status", "decided_by", "decided_at"])
     return reversal
+
+
+@transaction.atomic
+def request_payment_correction(user, payment_id, reason):
+    """Ask the owner to void one of the user's own payments. Nothing changes yet."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise SaleError("Enter a reason for voiding the payment. Nothing was saved.")
+    if len(reason) > 100:
+        raise SaleError("The reason must be 100 characters or fewer. Nothing was saved.")
+
+    payment = Payment.objects.filter(pk=payment_id).first()
+    if payment is None:
+        raise SaleError("That payment could not be found. Nothing was saved.")
+    if payment.received_by_id != user.pk:
+        raise SaleError("You can ask to void only a payment you received. Nothing was saved.")
+
+    if PaymentCorrection.objects.filter(
+        payment=payment,
+        status__in=[PaymentCorrection.PENDING, PaymentCorrection.ACCEPTED],
+    ).exists():
+        raise SaleError("A void is already pending or accepted for that payment.")
+
+    return PaymentCorrection.objects.create(
+        payment=payment,
+        requested_by=user,
+        reason=reason,
+    )
+
+
+def _pending_correction(owner, correction_id):
+    """The pending request the owner is deciding on."""
+    if not owner.is_superuser:
+        raise SaleError("Only the owner can decide on a payment void.")
+    correction = (
+        PaymentCorrection.objects.select_for_update()
+        .select_related("payment")
+        .filter(pk=correction_id)
+        .first()
+    )
+    if correction is None:
+        raise SaleError("That void request could not be found.")
+    if correction.status != PaymentCorrection.PENDING:
+        raise SaleError("Only a pending void request can be accepted or rejected.")
+    return correction
+
+
+@transaction.atomic
+def accept_payment_correction(owner, correction_id):
+    """Void the payment: the debt comes back and the money leaves today's cash book."""
+    correction = _pending_correction(owner, correction_id)
+    amount = correction.payment.amount
+
+    # The original payment stays in history. Only its effect is cancelled.
+    balance, _ = DailyBalance.objects.get_or_create(date=timezone.localdate())
+    DailyBalance.objects.filter(pk=balance.pk).update(
+        repayments_received=F("repayments_received") - amount,
+        updated_at=timezone.now(),
+    )
+
+    correction.status = PaymentCorrection.ACCEPTED
+    correction.decided_by = owner
+    correction.decided_at = timezone.now()
+    correction.amount_reversed = amount
+    correction.save(update_fields=["status", "decided_by", "decided_at", "amount_reversed"])
+    return correction
+
+
+@transaction.atomic
+def reject_payment_correction(owner, correction_id):
+    """Refuse the request. The payment stays as it was."""
+    correction = _pending_correction(owner, correction_id)
+    correction.status = PaymentCorrection.REJECTED
+    correction.decided_by = owner
+    correction.decided_at = timezone.now()
+    correction.save(update_fields=["status", "decided_by", "decided_at"])
+    return correction
 
 
 @transaction.atomic
