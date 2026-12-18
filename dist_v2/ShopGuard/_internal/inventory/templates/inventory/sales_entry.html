@@ -1,0 +1,164 @@
+{% extends "inventory/base.html" %}
+
+{% load money_tags %}
+{% block title %}Sales Desk | ShopGuard{% endblock %}
+
+{% block page_class %}page-sales-entry{% endblock %}
+
+{% block content %}
+
+<div class="sales-title-row">
+  <div>
+    <h2>Sales Desk</h2>
+    <p class="sales-subtitle">Find parts, build the basket, and complete the sale.</p>
+  </div>
+</div>
+
+<div class="sales-grid">
+  <section class="sales-panel">
+    <div class="panel-heading">
+      <h3>Find a part</h3>
+      <p>Search by item name or SKU. Only available stock is listed.</p>
+    </div>
+    <div class="panel-body">
+      <form method="get" class="inventory-search">
+        <input type="search" name="q" value="{{ search_query }}" placeholder="Search by item name or SKU…" aria-label="Search items">
+        <button type="submit">Search</button>
+      </form>
+
+      <table class="stock-table">
+        <thead>
+          <tr><th>Part / SKU</th><th>On hand</th><th class="num">Price (UGX)</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for item in stock_items %}
+            <tr>
+              <td><span class="part-name">{{ item.name }}</span><span class="part-sku">{{ item.sku }}</span></td>
+              <td><span class="stock-count {% if item.stock_quantity <= 3 %}low{% endif %}">{{ item.stock_quantity }} available</span></td>
+              <td class="num">{{ item.selling_price|money0 }}</td>
+              <td>
+                <form method="post" class="quick-add">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="add">
+                  <input type="hidden" name="sku" value="{{ item.sku }}">
+                  <input type="hidden" name="quantity" value="1">
+                  <button type="submit" aria-label="Add {{ item.name }}">+</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="empty-stock">
+              {% if search_query %}No available item matched that search.{% else %}No items are currently available for sale.{% endif %}
+            </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="manual-entry">
+        <h4>Set quantity or bargain price</h4>
+        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors }}</div>{% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add">
+          <div class="field-grid">
+            <div>
+              <label for="id_sku">Item ID / SKU</label>
+              {{ form.sku }}
+              {% for error in form.sku.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div>
+              <label for="id_quantity">Quantity</label>
+              {{ form.quantity }}
+              {% for error in form.quantity.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div>
+              <label for="id_price">Unit price (blank uses listed price)</label>
+              {{ form.price }}
+              {% for error in form.price.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <button class="add-button" type="submit">Add</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="sales-panel">
+    <div class="panel-heading">
+      <h3>Current basket</h3>
+      <p>{{ lines|length }} item{{ lines|length|pluralize }} in this sale</p>
+    </div>
+    <div class="panel-body">
+      <table class="basket-table">
+        <thead>
+          <tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for line in lines %}
+            <tr>
+              <td><span class="basket-item">{{ line.item.name }}</span><span class="basket-sku">{{ line.item.sku }}</span></td>
+              <td class="num">{{ line.quantity }}</td>
+              <td class="num">{{ line.price|money0 }}</td>
+              <td class="num">{{ line.line_total|money0 }}</td>
+              <td>
+                <form method="post" class="inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove">
+                  <input type="hidden" name="index" value="{{ line.index }}">
+                  <button type="submit" class="remove-button">Remove</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="empty-basket">The basket is empty. Add an item to start a sale.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="basket-total"><span>Sale total</span><strong>UGX {{ total|money0 }}</strong></div>
+    </div>
+  </section>
+</div>
+
+{% if lines %}
+  <section class="sales-panel checkout-panel">
+    <div class="panel-heading">
+      <h3>Complete sale</h3>
+      <p>Choose the customer and record how much is paid now.</p>
+    </div>
+    <div class="panel-body">
+      <form method="post" onsubmit="if (!event.submitter || event.submitter.value !== 'quote') { this.querySelector('.confirm-button').disabled = true; }">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
+
+        {% if confirm_form.non_field_errors %}<div class="error-box">{{ confirm_form.non_field_errors }}</div>{% endif %}
+        <div class="checkout-grid">
+          <div>
+            <label for="id_customer">{{ confirm_form.customer.label }}</label>
+            {{ confirm_form.customer }}
+            {% for error in confirm_form.customer.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+          <div>
+            <label for="id_customer_name">{{ confirm_form.customer_name.label }}</label>
+            {{ confirm_form.customer_name }}
+            {% for error in confirm_form.customer_name.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+          <div>
+            <label for="id_amount_paid">{{ confirm_form.amount_paid.label }}</label>
+            {{ confirm_form.amount_paid }}
+            {% for error in confirm_form.amount_paid.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+        </div>
+        <div class="checkout-actions">
+          <button type="submit" class="confirm-button">Confirm sale</button>
+          <button type="submit" name="action" value="quote" formtarget="_blank" class="quote-button">Create pro forma</button>
+        </div>
+      </form>
+      <form method="post" class="clear-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="clear">
+        <button type="submit" class="clear-button">Clear basket</button>
+      </form>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

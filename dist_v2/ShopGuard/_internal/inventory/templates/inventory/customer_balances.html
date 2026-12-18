@@ -1,0 +1,45 @@
+{% extends "inventory/base.html" %}
+
+{% load money_tags %}
+{% block title %}Customer Balances{% endblock %}
+
+{% block page_class %}page-customer-balances{% endblock %}
+
+{% block content %}
+
+<h2>Customer balances</h2>
+
+<div class="card">
+  <div class="summary">
+    <div><span>Total owed</span><strong>{{ total_owed|money0 }}</strong></div>
+    <div><span>Overdue</span><strong class="{% if total_overdue %}overdue{% endif %}">{{ total_overdue|money0 }}</strong></div>
+  </div>
+
+  <table>
+    <tr>
+      <th>Customer</th>
+      <th>Phone</th>
+      <th class="num">Owes</th>
+      <th class="num">Overdue</th>
+      <th class="num">Credit left</th>
+      <th></th>
+    </tr>
+    {% for row in rows %}
+      <tr>
+        <td>{{ row.customer.name }}</td>
+        <td>{{ row.customer.phone|default:"-" }}</td>
+        <td class="num">{{ row.owed|money0 }}</td>
+        <td class="num {% if row.overdue %}overdue{% endif %}">{{ row.overdue|money0 }}</td>
+        <td class="num">{{ row.available|money0 }}</td>
+        <td>
+          {% if row.owed > 0 %}
+            <a class="btn-small" href="{% url 'receive_payment' %}?customer={{ row.customer.pk }}">Receive payment</a>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">No customers with credit yet. The owner adds customers in the admin panel.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

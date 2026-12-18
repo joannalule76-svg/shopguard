@@ -1,0 +1,64 @@
+{% load money_tags static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payment receipt #{{ payment.pk }} - {{ shop_name }}</title>
+  <link rel="stylesheet" href="{% static 'inventory/css/documents.css' %}">
+</head>
+<body class="doc-payment">
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">Print receipt</button>
+    <a href="javascript:window.close()">Close</a>
+  </div>
+
+  <div class="page">
+    <div class="top">
+      <div>
+        <h1>{{ shop_name }}</h1>
+        {% if shop_phone %}<div class="shop-phone">Tel: {{ shop_phone }}</div>{% endif %}
+        {% if shop_address %}<div class="shop-address">{{ shop_address }}</div>{% endif %}
+      </div>
+      <div class="doc">
+        <h2>PAYMENT RECEIPT</h2>
+        <div>No. #{{ payment.pk }}</div>
+        <div>{{ payment.timestamp|date:"j F Y, H:i" }}</div>
+      </div>
+    </div>
+
+    {% if is_voided %}
+      <div class="voided">VOIDED - THIS PAYMENT DOES NOT COUNT</div>
+    {% endif %}
+
+    {% if reprint %}
+      <div style="border:3px solid #111827; text-align:center; font-weight:bold; font-size:20px;
+                  letter-spacing:4px; padding:6px; margin-bottom:20px;">REPRINT</div>
+    {% endif %}
+
+    <div class="parties">
+      <div>
+        <span>Received from</span>
+        <strong>{{ customer.name }}</strong>
+        {% if customer.phone %}<div>{{ customer.phone }}</div>{% endif %}
+      </div>
+      <div>
+        <span>Received by</span>
+        {{ received_by }}
+      </div>
+    </div>
+
+    <div class="totals">
+      <div class="paid"><span>Amount received</span><span>{{ payment.amount|money0 }}</span></div>
+      <div><span>You still owe us</span><span>{{ owed_now|money0 }}</span></div>
+    </div>
+    <div class="note">Balance as at {% now "j M Y, H:i" %}</div>
+    <div class="signature-area">
+      <div><span class="signature-line"></span><span>Customer signature</span></div>
+      <div><span class="signature-line"></span><span>Owner / authorized representative</span></div>
+    </div>
+
+    <p class="thanks">Thank you for your payment.</p>
+  </div>
+</body>
+</html>

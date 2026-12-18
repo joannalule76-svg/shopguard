@@ -1,0 +1,78 @@
+{% load money_tags static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receipt #{{ sale.pk }} - {{ shop_name }}</title>
+  <link rel="stylesheet" href="{% static 'inventory/css/documents.css' %}">
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">Print receipt</button>
+    <a href="javascript:window.close()">Close</a>
+  </div>
+
+  <div class="page">
+    <div class="top">
+      <div>
+        <h1>{{ shop_name }}</h1>
+        {% if shop_phone %}<div class="shop-phone">Tel: {{ shop_phone }}</div>{% endif %}
+        {% if shop_address %}<div class="shop-address">{{ shop_address }}</div>{% endif %}
+      </div>
+      <div class="doc">
+        <h2>RECEIPT</h2>
+        <div>No. #{{ sale.pk }}</div>
+        <div>{{ sale.timestamp|date:"j F Y, H:i" }}</div>
+      </div>
+    </div>
+
+    {% if reprint %}
+      <div style="border:3px solid #111827; text-align:center; font-weight:bold; font-size:20px;
+                  letter-spacing:4px; padding:6px; margin-bottom:20px;">REPRINT</div>
+    {% endif %}
+
+    <div class="parties">
+      <div>
+        <span>Customer</span>
+        <strong>{{ who }}</strong>
+      </div>
+      <div>
+        <span>Served by</span>
+        {{ served_by }}
+      </div>
+    </div>
+
+    <table>
+      <tr>
+        <th>Item</th>
+        <th class="num">Qty</th>
+        <th class="num">Price</th>
+        <th class="num">Amount</th>
+      </tr>
+      {% for line in lines %}
+        <tr>
+          <td>{{ line.item.name }}{% if line.is_returned %} <strong>(RETURNED)</strong>{% endif %}</td>
+          <td class="num">{{ line.quantity }}</td>
+          <td class="num">{{ line.unit_price_charged|money0 }}</td>
+          <td class="num">{{ line.line_total|money0 }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+
+    <div class="totals">
+      {% if returned %}
+        <div><span>Total</span><span>{{ sale.total_amount|money0 }}</span></div>
+        <div><span>Returned</span><span>-{{ returned|money0 }}</span></div>
+      {% endif %}
+      <div class="paid"><span>Total paid</span><span>{{ net_paid|money0 }}</span></div>
+    </div>
+    <div class="signature-area">
+      <div><span class="signature-line"></span><span>Customer signature</span></div>
+      <div><span class="signature-line"></span><span>Owner / authorized representative</span></div>
+    </div>
+
+    <p class="thanks">Thank you for shopping with us.</p>
+  </div>
+</body>
+</html>

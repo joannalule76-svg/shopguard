@@ -1,0 +1,7 @@
+{% extends "admin/change_list.html" %}
+
+{% block object-tools-items %}
+  <li><a href="{% url 'profit_report' %}">Profit report</a></li>
+  <li><a href="{% url 'stock_check' %}">Stock check</a></li>
+  {{ block.super }}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "inventory/base.html" %}
+
+{% load money_tags %}
+{% block title %}Expenses | ShopGuard{% endblock %}
+
+{% block page_class %}page-expenses{% endblock %}
+
+{% block content %}
+
+<h2>Expenses</h2>
+
+<div class="card">
+  <p>An expense cannot be edited or deleted. If you make a mistake, tell the owner.</p>
+  <form method="post" onsubmit="this.querySelector('button').disabled = true;">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn">Record expense</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>Your expenses today</h3>
+  <table>
+    <tr><th>Time</th><th>Spent on</th><th class="num">Amount</th></tr>
+    {% for expense in expenses %}
+      <tr>
+        <td>{{ expense.timestamp|time:"H:i" }}</td>
+        <td>{{ expense.reason }}{% if expense.voided_at %} <strong>(VOIDED)</strong>{% endif %}</td>
+        <td class="num">{{ expense.amount|money0 }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="3">No expenses recorded today.</td></tr>
+    {% endfor %}
+  </table>
+  <p><strong>Total: {{ total|money0 }}</strong></p>
+</div>
+{% endblock %}

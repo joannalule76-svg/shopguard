@@ -1,0 +1,28 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'inventory/css/admin.css' %}">
+  <style>
+    :root {
+      --shopguard-graphite: {{ shop_primary_color|default:'#20231f' }};
+      --shopguard-graphite-soft: {{ shop_primary_color|default:'#292d28' }};
+      --shopguard-amber: {{ shop_accent_color|default:'#c58d3b' }};
+    }
+  </style>
+{% endblock %}
+
+{% block branding %}
+  <h1 id="site-name">
+    <a href="{% url 'admin:index' %}">
+      <img src="{{ shop_logo_url }}" alt="">
+      <span>
+        {{ shop_name|default:"ShopGuard" }}
+        <span class="admin-label">Owner panel · ShopGuard</span>
+      </span>
+    </a>
+  </h1>
+{% endblock %}
+
+{% block title %}{{ shop_name|default:"ShopGuard" }} | Owner panel{% endblock %}
