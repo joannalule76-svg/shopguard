@@ -8,14 +8,14 @@
   <style>
     :root {
       --ink: #242722;
-      --graphite: #20231f;
-      --graphite-soft: #292d28;
+      --graphite: {{ shop_primary_color|default:'#20231f' }};
+      --graphite-soft: {{ shop_primary_color|default:'#292d28' }};
       --paper: #f5f3ed;
       --panel: #fbfaf6;
       --white: #ffffff;
       --muted: #77796f;
       --line: #dedbd2;
-      --amber: #c58d3b;
+      --amber: {{ shop_accent_color|default:'#c58d3b' }};
       --amber-dark: #9a6b29;
       --green-soft: #edf0e8;
       --green-ink: #596347;
@@ -224,7 +224,7 @@
 <body>
   <header class="topbar">
     <div class="shop-brand">
-      <img class="shop-logo" src="{% static 'inventory/images/lmbk-logo.png' %}" alt="{{ shop_name|default:'Shop' }} logo">
+      <img class="shop-logo" src="{{ shop_logo_url }}" alt="{{ shop_name|default:'Shop' }} logo">
       <div class="shop-brand-copy">
         <h1>{{ shop_name|default:"ShopGuard" }}</h1>
         <p>Sales · Stock · Customer accounts</p>
@@ -262,6 +262,7 @@
         <a href="{% url 'debt_report' %}">Debt report</a>
         <a href="{% url 'profit_report' %}">Profit</a>
         <a href="{% url 'stock_check' %}">Stock check</a>
+        <a href="{% url 'shop_settings' %}">Shop settings</a>
         <a href="{% url 'admin:index' %}">Admin panel</a>
       {% endif %}
     </nav>

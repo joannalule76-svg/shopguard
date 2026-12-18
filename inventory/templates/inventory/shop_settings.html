@@ -1,0 +1,70 @@
+{% extends "inventory/base.html" %}
+
+{% block title %}Shop settings | ShopGuard{% endblock %}
+
+{% block content %}
+<style>
+  .settings-wrap { max-width: 980px; margin: 0 auto; }
+  .settings-intro { color: #77796f; margin-top: -10px; margin-bottom: 22px; }
+  .settings-card { padding: 22px; margin-bottom: 20px; }
+  .settings-card h3 { margin-top: 0; font-family: Georgia, "Times New Roman", serif; }
+  .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
+  .settings-card > p { margin: 0 0 16px; }
+  .settings-card label { display: block; margin-bottom: 6px; font-weight: 700; color: #55594f; }
+  .settings-card input:not([type=checkbox]) { max-width: 100%; }
+  .contact-row { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr auto auto; gap: 12px; align-items: end; padding: 14px 0; border-bottom: 1px solid #dedbd2; }
+  .contact-row:last-child { border-bottom: 0; }
+  .contact-row p { margin: 0; }
+  .contact-row label { display: block; margin-bottom: 6px; font-weight: 700; color: #55594f; }
+  .contact-row input:not([type=checkbox]) { width: 100%; }
+  .settings-errors { display: block; color: #9d3028; margin: 6px 0; }
+  .save-settings { min-width: 170px; }
+  .help-text { display: block; margin-top: 5px; color: #77796f; font-size: 12px; }
+  @media (max-width: 760px) {
+    .contact-row { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+
+<div class="settings-wrap">
+  <h2>Shop settings</h2>
+  <p class="settings-intro">These details apply to this ShopGuard installation and its printed documents.</p>
+
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+
+    <section class="card settings-card">
+      <h3>Shop identity</h3>
+      {% for field in form %}
+        <p>
+          {{ field.label_tag }}
+          {{ field }}
+          {% if field.help_text %}<span class="help-text">{{ field.help_text }}</span>{% endif %}
+          {% for error in field.errors %}<span class="settings-errors">{{ error }}</span>{% endfor %}
+        </p>
+      {% endfor %}
+    </section>
+
+    <section class="card settings-card">
+      <h3>Owner contacts</h3>
+      <p class="settings-intro">Add one or more contacts. Mark one as the main contact for receipts.</p>
+      {{ contacts.management_form }}
+      {% if contacts.non_form_errors %}<div class="settings-errors">{{ contacts.non_form_errors }}</div>{% endif %}
+      {% for contact in contacts %}
+        <div class="contact-row">
+          {% for hidden in contact.hidden_fields %}{{ hidden }}{% endfor %}
+          {% for field in contact.visible_fields %}
+            <p>
+              {{ field.label_tag }}
+              {{ field }}
+              {% for error in field.errors %}<span class="settings-errors">{{ error }}</span>{% endfor %}
+            </p>
+          {% endfor %}
+        </div>
+      {% endfor %}
+    </section>
+
+    <button class="save-settings" type="submit">Save shop settings</button>
+  </form>
+</div>
+{% endblock %}

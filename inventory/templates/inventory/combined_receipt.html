@@ -16,6 +16,7 @@
     .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
     .top h1 { margin: 0; font-size: 24px; }
     .top .shop-phone { color: #4b5563; margin-top: 4px; font-size: 14px; }
+    .top .shop-address { color: #6b7280; margin-top: 3px; font-size: 13px; }
     .top .doc { text-align: right; }
     .top .doc h2 { margin: 0; font-size: 22px; letter-spacing: 2px; }
     .top .doc div { font-size: 14px; color: #374151; margin-top: 2px; }
@@ -50,6 +51,7 @@
       <div>
         <h1>{{ shop_name }}</h1>
         {% if shop_phone %}<div class="shop-phone">Tel: {{ shop_phone }}</div>{% endif %}
+        {% if shop_address %}<div class="shop-address">{{ shop_address }}</div>{% endif %}
       </div>
       <div class="doc">
         <h2>COMBINED RECEIPT</h2>

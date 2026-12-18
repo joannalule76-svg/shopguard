@@ -1,138 +1,225 @@
 {% extends "inventory/base.html" %}
 
 {% load money_tags %}
-{% block title %}Daily Sales Entry{% endblock %}
+{% block title %}Sales Desk | ShopGuard{% endblock %}
 
 {% block content %}
 <style>
-  .card { background: white; padding: 20px; border-radius: 8px;
-          box-shadow: 0 1px 4px rgba(0,0,0,0.12); margin-bottom: 20px; }
-  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
-  .row label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 4px; }
-  .row input { padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; font-size: 15px; }
-  .btn { background: #2563eb; color: white; border: none; padding: 9px 18px;
-         border-radius: 4px; font-size: 15px; cursor: pointer; }
-  .btn-grey { background: #6b7280; }
-  .btn-small { background: #dc2626; color: white; border: none; padding: 4px 10px;
-               border-radius: 4px; cursor: pointer; }
-  .error { background: #fee2e2; color: #b91c1c; padding: 8px;
-           border-radius: 4px; margin-bottom: 12px; }
-  ul.errorlist { margin: 4px 0 0 0; padding: 0; list-style: none; color: #b91c1c; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
-  .total { text-align: right; font-size: 20px; font-weight: bold; margin-top: 12px; }
-  form.inline { display: inline; margin: 0; }
+  .sales-title-row { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; margin-bottom:20px; }
+  .sales-title-row h2 { margin:0 0 5px; }
+  .sales-subtitle { margin:0; color:var(--muted); font-size:14px; }
+  .sales-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(420px,0.95fr); gap:18px; align-items:start; }
+  .sales-panel { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:4px; background:var(--panel); }
+  .panel-heading { padding:18px 20px 14px; border-bottom:1px solid var(--line); }
+  .panel-heading h3 { margin:0 0 5px; font-family:Georgia,"Times New Roman",serif; font-size:19px; }
+  .panel-heading p { margin:0; color:var(--muted); font-size:13px; }
+  .panel-body { padding:18px 20px; }
+  .inventory-search { display:flex; gap:8px; margin-bottom:14px; }
+  .inventory-search input { flex:1; min-width:0; }
+  .inventory-search button, .add-button, .confirm-button {
+    border:1px solid var(--amber-dark); border-radius:3px; padding:10px 14px;
+    background:var(--amber); color:#fff; font-weight:700; cursor:pointer;
+  }
+  .inventory-search button:hover, .add-button:hover, .confirm-button:hover { background:var(--amber-dark); }
+  .stock-table { width:100%; font-size:13px; }
+  .stock-table th, .stock-table td { padding:8px 7px; vertical-align:middle; }
+  .stock-table th { white-space:nowrap; }
+  .part-name { display:block; color:var(--ink); font-weight:700; }
+  .part-sku { display:block; margin-top:3px; color:var(--muted); font-family:monospace; font-size:11px; }
+  .stock-count { display:inline-block; padding:4px 8px; border-radius:12px; background:var(--green-soft); color:var(--green-ink); font-size:11px; font-weight:700; white-space:nowrap; }
+  .stock-count.low { background:#fff1d9; color:#946820; }
+  .quick-add { margin:0; }
+  .quick-add button { min-width:34px; border:0; border-radius:3px; padding:5px 10px; background:var(--amber); color:white; font-size:17px; font-weight:700; cursor:pointer; }
+  .manual-entry { margin-top:20px; padding-top:17px; border-top:1px solid var(--line); }
+  .manual-entry h4 { margin:0 0 12px; color:var(--ink); font-family:Georgia,"Times New Roman",serif; font-size:16px; }
+  .field-grid { display:grid; grid-template-columns:minmax(120px,1.2fr) minmax(90px,.6fr) minmax(150px,1fr) auto; gap:10px; align-items:end; }
+  .field-grid label, .checkout-grid label { display:block; margin-bottom:5px; color:#55594f; font-size:12px; font-weight:700; }
+  .field-grid input, .checkout-grid input, .checkout-grid select { width:100%; }
+  .field-error { display:block; color:#9d3028; font-size:12px; margin-top:4px; }
+  .empty-stock, .empty-basket { padding:22px 10px; color:var(--muted); text-align:center; }
+  .basket-table { width:100%; font-size:13px; }
+  .basket-table th, .basket-table td { padding:9px 7px; vertical-align:top; }
+  .basket-table td.num, .basket-table th.num { text-align:right; white-space:nowrap; }
+  .basket-item { display:block; font-weight:700; }
+  .basket-sku { display:block; margin-top:3px; color:var(--muted); font:11px monospace; }
+  .remove-button { border:1px solid #c6a1a0; border-radius:3px; padding:5px 8px; background:#fff8f7; color:#8f3a34; font-size:12px; cursor:pointer; }
+  .basket-total { display:flex; justify-content:space-between; align-items:center; margin:16px 0 0; padding-top:14px; border-top:1px solid var(--line); }
+  .basket-total span { color:var(--muted); font-size:13px; }
+  .basket-total strong { color:var(--ink); font-family:Georgia,"Times New Roman",serif; font-size:25px; }
+  .checkout-panel { margin-top:18px; }
+  .checkout-grid { display:grid; grid-template-columns:1.1fr 1fr 1.2fr; gap:14px; }
+  .checkout-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px; }
+  .quote-button, .clear-button { display:inline-block; border:1px solid #bcb8ad; border-radius:3px; padding:9px 13px; background:transparent; color:var(--ink); font-weight:700; text-decoration:none; cursor:pointer; }
+  .quote-button:hover, .clear-button:hover { background:#f1eee5; }
+  .error-box { margin-bottom:12px; padding:10px 12px; border:1px solid #e6b8b4; border-left:4px solid #b5453c; border-radius:3px; background:#fff3f1; color:#8f2d27; }
+  .error-box ul.errorlist { margin:0; padding-left:18px; }
+  .clear-form { margin-top:12px; text-align:right; }
+  form.inline { display:inline; margin:0; }
+  @media(max-width:1050px) {
+    .sales-grid { grid-template-columns:1fr; }
+    .checkout-grid { grid-template-columns:1fr 1fr; }
+  }
+  @media(max-width:650px) {
+    .sales-title-row { align-items:flex-start; }
+    .field-grid, .checkout-grid { grid-template-columns:1fr; }
+    .panel-body { padding:14px; }
+    .basket-table { font-size:12px; }
+    .basket-table th, .basket-table td { padding:7px 5px; }
+  }
 </style>
 
-<h2>Daily Sales Entry</h2>
+<div class="sales-title-row">
+  <div>
+    <h2>Sales Desk</h2>
+    <p class="sales-subtitle">Find parts, build the basket, and complete the sale.</p>
+  </div>
+</div>
 
-<div class="card">
-  <h3>Add an item</h3>
+<div class="sales-grid">
+  <section class="sales-panel">
+    <div class="panel-heading">
+      <h3>Find a part</h3>
+      <p>Search by item name or SKU. Only available stock is listed.</p>
+    </div>
+    <div class="panel-body">
+      <form method="get" class="inventory-search">
+        <input type="search" name="q" value="{{ search_query }}" placeholder="Search by item name or SKU…" aria-label="Search items">
+        <button type="submit">Search</button>
+      </form>
 
-  {% if form.non_field_errors %}
-    <div class="error">{{ form.non_field_errors }}</div>
-  {% endif %}
+      <table class="stock-table">
+        <thead>
+          <tr><th>Part / SKU</th><th>On hand</th><th class="num">Price (UGX)</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for item in stock_items %}
+            <tr>
+              <td><span class="part-name">{{ item.name }}</span><span class="part-sku">{{ item.sku }}</span></td>
+              <td><span class="stock-count {% if item.stock_quantity <= 3 %}low{% endif %}">{{ item.stock_quantity }} available</span></td>
+              <td class="num">{{ item.selling_price|money0 }}</td>
+              <td>
+                <form method="post" class="quick-add">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="add">
+                  <input type="hidden" name="sku" value="{{ item.sku }}">
+                  <input type="hidden" name="quantity" value="1">
+                  <button type="submit" aria-label="Add {{ item.name }}">+</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="empty-stock">
+              {% if search_query %}No available item matched that search.{% else %}No items are currently available for sale.{% endif %}
+            </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
 
-  <form method="post">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="add">
-    <div class="row">
-      <div>
-        <label for="id_sku">Item ID</label>
-        {{ form.sku }}
-        {{ form.sku.errors }}
-      </div>
-      <div>
-        <label for="id_quantity">Quantity</label>
-        {{ form.quantity }}
-        {{ form.quantity.errors }}
-      </div>
-      <div>
-        <label for="id_price">Price per unit (blank = listed price)</label>
-        {{ form.price }}
-        {{ form.price.errors }}
-      </div>
-      <div style="padding-top: 22px;">
-        <button type="submit" class="btn">Add</button>
+      <div class="manual-entry">
+        <h4>Set quantity or bargain price</h4>
+        {% if form.non_field_errors %}<div class="error-box">{{ form.non_field_errors }}</div>{% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add">
+          <div class="field-grid">
+            <div>
+              <label for="id_sku">Item ID / SKU</label>
+              {{ form.sku }}
+              {% for error in form.sku.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div>
+              <label for="id_quantity">Quantity</label>
+              {{ form.quantity }}
+              {% for error in form.quantity.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <div>
+              <label for="id_price">Unit price (blank uses listed price)</label>
+              {{ form.price }}
+              {% for error in form.price.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+            <button class="add-button" type="submit">Add</button>
+          </div>
+        </form>
       </div>
     </div>
-  </form>
+  </section>
+
+  <section class="sales-panel">
+    <div class="panel-heading">
+      <h3>Current basket</h3>
+      <p>{{ lines|length }} item{{ lines|length|pluralize }} in this sale</p>
+    </div>
+    <div class="panel-body">
+      <table class="basket-table">
+        <thead>
+          <tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for line in lines %}
+            <tr>
+              <td><span class="basket-item">{{ line.item.name }}</span><span class="basket-sku">{{ line.item.sku }}</span></td>
+              <td class="num">{{ line.quantity }}</td>
+              <td class="num">{{ line.price|money0 }}</td>
+              <td class="num">{{ line.line_total|money0 }}</td>
+              <td>
+                <form method="post" class="inline">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove">
+                  <input type="hidden" name="index" value="{{ line.index }}">
+                  <button type="submit" class="remove-button">Remove</button>
+                </form>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="empty-basket">The basket is empty. Add an item to start a sale.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="basket-total"><span>Sale total</span><strong>UGX {{ total|money0 }}</strong></div>
+    </div>
+  </section>
 </div>
-
-<div class="card">
-  <h3>Current sale</h3>
-  <table>
-    <tr>
-      <th>Item</th>
-      <th>Quantity</th>
-      <th>Price each</th>
-      <th>Line total</th>
-      <th></th>
-    </tr>
-    {% for line in lines %}
-      <tr>
-        <td>{{ line.item.sku }} - {{ line.item.name }}</td>
-        <td>{{ line.quantity }}</td>
-        <td>{{ line.price|money0 }}</td>
-        <td>{{ line.line_total|money0 }}</td>
-        <td>
-          <form method="post" class="inline">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="remove">
-            <input type="hidden" name="index" value="{{ line.index }}">
-            <button type="submit" class="btn-small">Remove</button>
-          </form>
-        </td>
-      </tr>
-    {% empty %}
-      <tr><td colspan="5">No items added yet.</td></tr>
-    {% endfor %}
-  </table>
-
-  <div class="total">Total: {{ total|money0 }}</div>
 
 {% if lines %}
-  <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 12px;">
-    <form method="post" onsubmit="if (!event.submitter || event.submitter.value !== 'quote') { this.querySelector('[type=submit]').disabled = true; }">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="confirm">
+  <section class="sales-panel checkout-panel">
+    <div class="panel-heading">
+      <h3>Complete sale</h3>
+      <p>Choose the customer and record how much is paid now.</p>
+    </div>
+    <div class="panel-body">
+      <form method="post" onsubmit="if (!event.submitter || event.submitter.value !== 'quote') { this.querySelector('.confirm-button').disabled = true; }">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="confirm">
 
-      {% if confirm_form.non_field_errors %}
-        <div class="error">{{ confirm_form.non_field_errors }}</div>
-      {% endif %}
-
-      <div class="row">
-        <div>
-          <label for="id_customer">{{ confirm_form.customer.label }}</label>
-          {{ confirm_form.customer }}
-          {{ confirm_form.customer.errors }}
+        {% if confirm_form.non_field_errors %}<div class="error-box">{{ confirm_form.non_field_errors }}</div>{% endif %}
+        <div class="checkout-grid">
+          <div>
+            <label for="id_customer">{{ confirm_form.customer.label }}</label>
+            {{ confirm_form.customer }}
+            {% for error in confirm_form.customer.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+          <div>
+            <label for="id_customer_name">{{ confirm_form.customer_name.label }}</label>
+            {{ confirm_form.customer_name }}
+            {% for error in confirm_form.customer_name.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
+          <div>
+            <label for="id_amount_paid">{{ confirm_form.amount_paid.label }}</label>
+            {{ confirm_form.amount_paid }}
+            {% for error in confirm_form.amount_paid.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </div>
         </div>
-        <div>
-          <label for="id_customer_name">{{ confirm_form.customer_name.label }}</label>
-          {{ confirm_form.customer_name }}
-          {{ confirm_form.customer_name.errors }}
+        <div class="checkout-actions">
+          <button type="submit" class="confirm-button">Confirm sale</button>
+          <button type="submit" name="action" value="quote" formtarget="_blank" class="quote-button">Create pro forma</button>
         </div>
-        <div>
-          <label for="id_amount_paid">{{ confirm_form.amount_paid.label }}</label>
-          {{ confirm_form.amount_paid }}
-          {{ confirm_form.amount_paid.errors }}
-        </div>
-      </div>
-
-      <button type="submit" class="btn" style="background: #16a34a; margin-top: 12px;">
-        Confirm Sale
-      </button>
-      <button type="submit" name="action" value="quote" formtarget="_blank" class="btn" style="margin-top: 12px;">
-        Pro forma invoice (no goods taken)
-      </button>
-    </form>
-
-    <form method="post">
-      {% csrf_token %}
-      <input type="hidden" name="action" value="clear">
-      <button type="submit" class="btn btn-grey">Clear all</button>
-    </form>
-  </div>
+      </form>
+      <form method="post" class="clear-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="clear">
+        <button type="submit" class="clear-button">Clear basket</button>
+      </form>
+    </div>
+  </section>
 {% endif %}
-</div>
 {% endblock %}

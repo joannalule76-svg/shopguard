@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -437,3 +437,58 @@ class StockMovement(models.Model):
     def __str__(self):
         sign = "+" if self.kind == self.RECEIVED else "-"
         return f"{self.item} {sign}{self.quantity}"
+
+
+class ShopProfile(models.Model):
+    """Branding and contact details for this installation's single shop."""
+
+    id = models.PositiveSmallIntegerField(
+        primary_key=True,
+        default=1,
+        editable=False,
+    )
+    shop_name = models.CharField(max_length=120, blank=True, default="")
+    address = models.CharField(max_length=200, blank=True, default="")
+    logo = models.FileField(
+        upload_to="shop_logos/",
+        blank=True,
+        validators=[FileExtensionValidator(["png", "jpg", "jpeg", "webp"])],
+    )
+    primary_color = models.CharField(
+        max_length=7,
+        default="#20231f",
+        validators=[RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Enter a 6-digit hex colour, such as #20231f.")],
+        help_text="Main dark colour used in the shop header and navigation.",
+    )
+    accent_color = models.CharField(
+        max_length=7,
+        default="#c58d3b",
+        validators=[RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Enter a 6-digit hex colour, such as #c58d3b.")],
+        help_text="Accent colour used for buttons and highlights.",
+    )
+
+    def __str__(self):
+        return self.shop_name or "Shop settings"
+
+class OwnerContact(models.Model):
+    """A shop may list more than one owner contact."""
+
+    shop_profile = models.ForeignKey(
+        ShopProfile,
+        on_delete=models.CASCADE,
+        related_name="owner_contacts",
+    )
+    name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=30)
+    email = models.EmailField(blank=True, default="")
+    is_primary = models.BooleanField(
+        default=False,
+        help_text="Use this as the main contact on receipts.",
+    )
+
+    class Meta:
+        ordering = ["-is_primary", "name"]
+
+    def __str__(self):
+        return f"{self.name} - {self.phone}"
+

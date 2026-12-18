@@ -1,10 +1,9 @@
 from decimal import Decimal
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -12,6 +11,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from .forms import AddToBasketForm, ConfirmSaleForm, ExpenseForm, PaymentForm
+from .branding import get_shop_branding
 from .models import (
     Customer,
     Expense,
@@ -155,11 +155,23 @@ def sales_entry(request):
                     return redirect("sales_entry")
 
     lines, total = build_lines(basket)
+    search_query = request.GET.get("q", "").strip()
+    stock_items = InventoryItem.objects.filter(
+        is_active=True,
+        stock_quantity__gt=0,
+    )
+    if search_query:
+        stock_items = stock_items.filter(
+            Q(sku__icontains=search_query) | Q(name__icontains=search_query)
+        )
+
     return render(request, "inventory/sales_entry.html", {
         "form": form,
         "confirm_form": confirm_form,
         "lines": lines,
         "total": total,
+        "stock_items": stock_items.order_by("name", "sku")[:25],
+        "search_query": search_query,
     })
 
 
@@ -292,14 +304,15 @@ def money(amount):
 
 def reminder_message(customer, owed, overdue, oldest_due):
     """The text the owner copies into SMS or WhatsApp."""
-    lines = [f"Hello {customer.name}, this is a reminder from {settings.SHOP_NAME}."]
+    brand = get_shop_branding()
+    lines = [f"Hello {customer.name}, this is a reminder from {brand['shop_name']}."]
     lines.append(f"You owe us {money(owed)}.")
     if overdue > 0:
         lines.append(f"{money(overdue)} is overdue, the oldest since {oldest_due:%d %b %Y}. Please pay soon.")
     elif oldest_due:
         lines.append(f"Please pay by {oldest_due:%d %b %Y}.")
-    if settings.SHOP_PHONE:
-        lines.append(f"Call us on {settings.SHOP_PHONE}.")
+    if brand["shop_phone"]:
+        lines.append(f"Call us on {brand['shop_phone']}.")
     lines.append("Thank you.")
     return " ".join(lines)
 
@@ -709,8 +722,7 @@ def invoice(request, sale_id):
         "paid_now": sale.total_amount - sale.amount_on_credit,
         "owed_now": owed_now,
         "served_by": staff_name(sale.cashier),
-        "shop_name": settings.SHOP_NAME,
-        "shop_phone": settings.SHOP_PHONE,
+        **get_shop_branding(),
     })
 
 
@@ -730,8 +742,7 @@ def receipt(request, sale_id):
         "net_paid": sale.total_amount - returned,
         "reprint": is_reprint(sale.timestamp),
         "served_by": staff_name(sale.cashier),
-        "shop_name": settings.SHOP_NAME,
-        "shop_phone": settings.SHOP_PHONE,
+        **get_shop_branding(),
     })
 
 
@@ -783,8 +794,7 @@ def combined_receipt(request):
         "owed_now": owed_now,
         "reprint": any(is_reprint(sale.timestamp) for sale in sales),
         "served_by": staff_name(request.user),
-        "shop_name": settings.SHOP_NAME,
-        "shop_phone": settings.SHOP_PHONE,
+        **get_shop_branding(),
     })
 
 
@@ -800,8 +810,7 @@ def quotation(request, quotation_id):
         "who": paper.customer.name if paper.customer else paper.customer_name or "Walk-in",
         "lines": paper.lines.select_related("item").order_by("pk"),
         "served_by": staff_name(paper.created_by),
-        "shop_name": settings.SHOP_NAME,
-        "shop_phone": settings.SHOP_PHONE,
+        **get_shop_branding(),
     })
 
 
@@ -828,6 +837,5 @@ def payment_receipt(request, payment_id):
         ).exists(),
         "received_by": payment.received_by.get_full_name()
         or payment.received_by.get_username(),
-        "shop_name": settings.SHOP_NAME,
-        "shop_phone": settings.SHOP_PHONE,
+        **get_shop_branding(),
     })

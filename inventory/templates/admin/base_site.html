@@ -5,14 +5,14 @@
   {{ block.super }}
   <style>
     :root {
-      --shopguard-graphite: #20231f;
-      --shopguard-graphite-soft: #292d28;
+      --shopguard-graphite: {{ shop_primary_color|default:'#20231f' }};
+      --shopguard-graphite-soft: {{ shop_primary_color|default:'#292d28' }};
       --shopguard-paper: #f5f3ed;
       --shopguard-panel: #fbfaf6;
       --shopguard-ink: #242722;
       --shopguard-muted: #77796f;
       --shopguard-line: #dedbd2;
-      --shopguard-amber: #c58d3b;
+      --shopguard-amber: {{ shop_accent_color|default:'#c58d3b' }};
       --shopguard-amber-dark: #9a6b29;
     }
     :root, html[data-theme="dark"] {
@@ -180,7 +180,7 @@
 {% block branding %}
   <h1 id="site-name">
     <a href="{% url 'admin:index' %}">
-      <img src="{% static 'inventory/images/lmbk-logo.png' %}" alt="">
+      <img src="{{ shop_logo_url }}" alt="">
       <span>
         {{ shop_name|default:"ShopGuard" }}
         <span class="admin-label">Owner panel · ShopGuard</span>

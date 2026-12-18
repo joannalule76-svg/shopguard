@@ -1,10 +1,11 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import report_views, views
+from . import report_views, shop_settings_views, views
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("shop-settings/", shop_settings_views.shop_settings, name="shop_settings"),
     path("login/", auth_views.LoginView.as_view(template_name="inventory/login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("sales/", views.sales_entry, name="sales_entry"),
