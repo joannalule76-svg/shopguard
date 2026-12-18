@@ -3,29 +3,9 @@
 {% load money_tags %}
 {% block title %}Today's Sales{% endblock %}
 
+{% block page_class %}page-todays-sales{% endblock %}
+
 {% block content %}
-<style>
-  .card { background: white; padding: 20px; border-radius: 8px;
-          box-shadow: 0 1px 4px rgba(0,0,0,0.12); margin-bottom: 20px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-  td.num, th.num { text-align: right; }
-  .summary { display: flex; gap: 32px; flex-wrap: wrap; }
-  .summary div span { display: block; font-size: 13px; color: #6b7280; }
-  .summary div strong { font-size: 22px; }
-  .muted { color: #6b7280; font-size: 13px; }
-  .credit { color: #b45309; font-weight: bold; }
-  .sale-table { min-width: 980px; }
-  .table-scroll { overflow-x: auto; }
-  .item-table { width: 100%; min-width: 360px; font-size: 13px; }
-  .item-table th { background: #f3f4f6; white-space: nowrap; }
-  .item-table th, .item-table td { padding: 5px 7px; }
-  .item-table td.num, .item-table th.num { text-align: right; white-space: nowrap; }
-  .btn-small { background: #2563eb; color: white; text-decoration: none;
-               padding: 4px 10px; border-radius: 4px; font-size: 13px; }
-  .reversed { color: #b91c1c; font-weight: bold; }
-  .pending { color: #92400e; font-weight: bold; }
-</style>
 
 <h2>Today's sales <span class="muted">({{ today|date:"l, j F Y" }})</span></h2>
 

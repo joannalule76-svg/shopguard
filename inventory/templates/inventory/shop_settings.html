@@ -2,28 +2,9 @@
 
 {% block title %}Shop settings | ShopGuard{% endblock %}
 
+{% block page_class %}page-shop-settings{% endblock %}
+
 {% block content %}
-<style>
-  .settings-wrap { max-width: 980px; margin: 0 auto; }
-  .settings-intro { color: #77796f; margin-top: -10px; margin-bottom: 22px; }
-  .settings-card { padding: 22px; margin-bottom: 20px; }
-  .settings-card h3 { margin-top: 0; font-family: Georgia, "Times New Roman", serif; }
-  .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
-  .settings-card > p { margin: 0 0 16px; }
-  .settings-card label { display: block; margin-bottom: 6px; font-weight: 700; color: #55594f; }
-  .settings-card input:not([type=checkbox]) { max-width: 100%; }
-  .contact-row { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr auto auto; gap: 12px; align-items: end; padding: 14px 0; border-bottom: 1px solid #dedbd2; }
-  .contact-row:last-child { border-bottom: 0; }
-  .contact-row p { margin: 0; }
-  .contact-row label { display: block; margin-bottom: 6px; font-weight: 700; color: #55594f; }
-  .contact-row input:not([type=checkbox]) { width: 100%; }
-  .settings-errors { display: block; color: #9d3028; margin: 6px 0; }
-  .save-settings { min-width: 170px; }
-  .help-text { display: block; margin-top: 5px; color: #77796f; font-size: 12px; }
-  @media (max-width: 760px) {
-    .contact-row { grid-template-columns: 1fr 1fr; }
-  }
-</style>
 
 <div class="settings-wrap">
   <h2>Shop settings</h2>

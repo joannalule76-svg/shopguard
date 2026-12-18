@@ -1,44 +1,11 @@
-{% load money_tags %}
+{% load money_tags static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Invoice #{{ sale.pk }} - {{ shop_name }}</title>
-  <style>
-    body { font-family: Arial, sans-serif; color: #111827; background: #f3f4f6; margin: 0; }
-    .toolbar { max-width: 780px; margin: 16px auto 0; display: flex; gap: 10px; }
-    .toolbar button, .toolbar a { background: #2563eb; color: white; border: none; border-radius: 4px;
-                                  padding: 8px 16px; font-size: 14px; cursor: pointer; text-decoration: none; }
-    .toolbar a { background: #6b7280; }
-    .page { max-width: 780px; margin: 12px auto 24px; background: white; padding: 32px;
-            box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-    .top h1 { margin: 0; font-size: 24px; }
-    .top .shop-phone { color: #4b5563; margin-top: 4px; font-size: 14px; }
-    .top .shop-address { color: #6b7280; margin-top: 3px; font-size: 13px; }
-    .top .doc { text-align: right; }
-    .top .doc h2 { margin: 0; font-size: 22px; letter-spacing: 2px; }
-    .top .doc div { font-size: 14px; color: #374151; margin-top: 2px; }
-    .parties { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
-    .parties span { display: block; color: #6b7280; font-size: 12px; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; border: 1px solid #9ca3af; font-size: 14px; }
-    th, td { text-align: left; padding: 8px; border: 1px solid #9ca3af; }
-    th { background: #f9fafb; }
-    td.num, th.num { text-align: right; }
-    .totals { margin: 16px 0 0 auto; width: 320px; font-size: 14px; }
-    .totals div { display: flex; justify-content: space-between; padding: 5px 0; }
-    .totals .owed { border-top: 2px solid #111827; margin-top: 6px; padding-top: 8px; font-weight: bold; font-size: 16px; }
-    .terms { margin-top: 24px; font-size: 14px; }
-    .terms strong { display: inline-block; min-width: 150px; }
-    .sign { display: flex; justify-content: space-between; margin-top: 56px; font-size: 13px; color: #374151; }
-    .sign div { width: 45%; border-top: 1px solid #111827; padding-top: 6px; }
-    @media print {
-      body { background: white; }
-      .toolbar { display: none; }
-      .page { box-shadow: none; margin: 0 auto; padding: 0; max-width: none; }
-    }
-  </style>
+  <link rel="stylesheet" href="{% static 'inventory/css/documents.css' %}">
 </head>
 <body>
   <div class="toolbar">

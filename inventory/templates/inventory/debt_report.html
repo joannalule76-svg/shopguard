@@ -3,13 +3,9 @@
 {% load money_tags %}
 {% block title %}Debt Report | ShopGuard{% endblock %}
 
+{% block page_class %}page-debt-report{% endblock %}
+
 {% block content %}
-<style>
-  .card { background: white; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
-  .late { color: #b91c1c; font-weight: bold; }
-  textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; }
-  .btn { background: #2563eb; color: white; border: none; border-radius: 4px; padding: 8px 16px; cursor: pointer; }
-</style>
 
 <h2>{% if only_overdue %}Overdue customers{% else %}Who owes what{% endif %}</h2>
 <p>
