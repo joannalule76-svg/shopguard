@@ -21,7 +21,7 @@
   </form>
 
   {% if sale_rows %}
-    <form id="combine" method="get" action="{% url 'combined_receipt' %}" target="_blank">
+    <form id="combine" method="get" action="{% url 'combined_receipt' %}">
       <p>Tick sales of one customer, then <button type="submit">Print one receipt</button></p>
     </form>
     {% for row in sale_rows %}
@@ -32,9 +32,9 @@
         </h3>
         <p>
           {% if row.sale.amount_on_credit > 0 %}
-            <a href="{% url 'invoice' row.sale.pk %}" target="_blank">Print invoice</a>
+            <a href="{% url 'invoice' row.sale.pk %}">Print invoice</a>
           {% else %}
-            <a href="{% url 'receipt' row.sale.pk %}" target="_blank">Print receipt</a>
+            <a href="{% url 'receipt' row.sale.pk %}">Print receipt</a>
           {% endif %}
         </p>
         <p>

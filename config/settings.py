@@ -1,19 +1,38 @@
-
-
-
+import os
 from pathlib import Path
+
+from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Where the shop's own data lives: the database, the uploaded logo, the secret key
+# and the log file. While developing this is the project folder, so nothing changes.
+# The launcher points it at the ShopGuardData folder for the installed app.
+DATA_DIR = Path(os.environ.get("SHOPGUARD_DATA_DIR", BASE_DIR))
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+# "python manage.py runserver" keeps DEBUG on. The installed app turns it off.
+DEBUG = os.environ.get("SHOPGUARD_DEBUG", "1") == "1"
 
-SECRET_KEY = 'django-insecure-c6#1%i(f&c!@dcv9q^j44+ubn9%_r-9(4ictneny3xmz(_q170'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+def _load_or_create_secret_key(path):
+    """Give every installation its own secret key, created on first start."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        key = path.read_text(encoding="utf-8").strip()
+        if key:
+            return key
+    key = get_random_secret_key()
+    path.write_text(key, encoding="utf-8")
+    return key
+
+
+if DEBUG:
+    # Development only. Never used by the installed app.
+    SECRET_KEY = 'django-insecure-c6#1%i(f&c!@dcv9q^j44+ubn9%_r-9(4ictneny3xmz(_q170'
+else:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SECRET_KEY = _load_or_create_secret_key(DATA_DIR / "secret_key.txt")
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
@@ -69,7 +88,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'shopguard.sqlite3',
+        'NAME': DATA_DIR / 'shopguard.sqlite3',
     }
 }
 
@@ -112,7 +131,7 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'inventory' / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = DATA_DIR / 'media'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -125,3 +144,24 @@ LOGOUT_REDIRECT_URL = 'login'
 # Printed at the top of invoices
 SHOP_NAME = "LMBK Spare Parts"
 SHOP_PHONE = "0701553989"  # optional: put the shop phone number here, e.g. "0700 000 000"
+
+
+# With DEBUG off Django shows no error pages, so problems are written to a log file
+# (shopguard.log, in the data folder) that can be sent to the developer.
+if not DEBUG:
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+        "handlers": {
+            "file": {
+                "class": "logging.handlers.RotatingFileHandler",
+                "filename": str(DATA_DIR / "shopguard.log"),
+                "maxBytes": 1_000_000,
+                "backupCount": 3,
+                "encoding": "utf-8",
+                "formatter": "plain",
+            },
+        },
+        "root": {"handlers": ["file"], "level": "WARNING"},
+    }

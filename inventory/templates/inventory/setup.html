@@ -1,0 +1,35 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopGuard - First setup</title>
+  <link rel="stylesheet" href="{% static 'inventory/css/login.css' %}">
+</head>
+<body>
+  <div class="box">
+    <h1>ShopGuard</h1>
+    <p class="sub">First-time setup: create the owner account</p>
+
+    {% if form.non_field_errors %}
+      <div class="error">{{ form.non_field_errors|join:" " }}</div>
+    {% endif %}
+    {% for error in form.username.errors %}<div class="error">{{ error }}</div>{% endfor %}
+
+    <form method="post">
+      {% csrf_token %}
+      <label for="id_username">Owner username</label>
+      {{ form.username }}
+
+      <label for="id_password">Password</label>
+      {{ form.password }}
+
+      <label for="id_password_again">Password again</label>
+      {{ form.password_again }}
+
+      <button type="submit">Create owner account</button>
+    </form>
+  </div>
+</body>
+</html>

@@ -67,9 +67,9 @@
         <td class="num {% if row.net_credit %}credit{% endif %}">{{ row.net_credit|money0 }}</td>
         <td>
           {% if row.sale.amount_on_credit > 0 %}
-            <a class="btn-small" href="{% url 'invoice' row.sale.pk %}" target="_blank">Invoice</a>
+            <a class="btn-small" href="{% url 'invoice' row.sale.pk %}">Invoice</a>
           {% else %}
-            <a class="btn-small" href="{% url 'receipt' row.sale.pk %}" target="_blank">Receipt</a>
+            <a class="btn-small" href="{% url 'receipt' row.sale.pk %}">Receipt</a>
           {% endif %}
         </td>
       </tr>
@@ -105,7 +105,7 @@
         </td>
         <td class="num">{{ row.payment.amount|money0 }}</td>
         <td class="num">{{ row.owed_now|money0 }}</td>
-        <td><a class="btn-small" href="{% url 'payment_receipt' row.payment.pk %}" target="_blank">Receipt</a></td>
+        <td><a class="btn-small" href="{% url 'payment_receipt' row.payment.pk %}">Receipt</a></td>
       </tr>
     {% empty %}
       <tr><td colspan="5">You have not received any payments today.</td></tr>

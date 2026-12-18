@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sys
 import sqlite3
 import tempfile
@@ -9,7 +9,16 @@ from pathlib import Path
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-from django.conf import settings
+# In the installed app the shop's data lives in a ShopGuardData folder next to
+# ShopGuard.exe, and DEBUG is off. This must happen before Django reads the settings.
+if getattr(sys, "frozen", False):
+    DATA_FOLDER = Path(sys.executable).parent / "ShopGuardData"
+    DATA_FOLDER.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("SHOPGUARD_DATA_DIR", str(DATA_FOLDER))
+    os.environ.setdefault("SHOPGUARD_DEBUG", "0")
+else:
+    DATA_FOLDER = None
+
 from django.core.wsgi import get_wsgi_application
 from django.contrib.staticfiles.handlers import StaticFilesHandler
 from waitress import serve
@@ -54,26 +63,16 @@ def backup_database(data_folder, replace=False):
 
 
 def prepare_application():
-    data_folder = None
-
-    if getattr(sys, "frozen", False):
-        data_folder = Path(sys.executable).parent / "ShopGuardData"
-        data_folder.mkdir(parents=True, exist_ok=True)
-
-        settings.DATABASES["default"]["NAME"] = str(
-            data_folder / "shopguard.sqlite3"
-        )
-        settings.MEDIA_ROOT = str(data_folder / "media")
-
-        backup_database(data_folder)
+    if DATA_FOLDER is not None:
+        backup_database(DATA_FOLDER)
 
     application = get_wsgi_application()
 
-    if data_folder is not None:
+    if DATA_FOLDER is not None:
         from django.core.management import call_command
-        call_command("migrate", interactive=False)
+        call_command("migrate", interactive=False, verbosity=0)
 
-    return StaticFilesHandler(application), data_folder
+    return StaticFilesHandler(application), DATA_FOLDER
 
 
 def main():
